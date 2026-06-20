@@ -1,0 +1,2002 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Grove — The Tree Incremental</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;900&family=Inter:wght@300;400;500;600&display=swap');
+
+:root {
+  --bg:        #0a0f0a;
+  --bg2:       #111811;
+  --bg3:       #1a241a;
+  --panel:     #0f180f;
+  --border:    #1e321e;
+  --border2:   #2a462a;
+  --sap:       #a8e063;
+  --sap2:      #7dc73e;
+  --roots:     #c8a96e;
+  --roots2:    #a07840;
+  --sun:       #ffe066;
+  --sun2:      #e6b800;
+  --spore:     #c084fc;
+  --spore2:    #9333ea;
+  --essence:   #67e8f9;
+  --essence2:  #0891b2;
+  --text:      #d4e8c2;
+  --text2:     #8aad72;
+  --text3:     #567a44;
+  --amber:     #f59e0b;
+  --red:       #ef4444;
+  --glow-sap:  0 0 18px rgba(168,224,99,0.35);
+  --glow-root: 0 0 18px rgba(200,169,110,0.35);
+  --glow-sun:  0 0 18px rgba(255,224,102,0.35);
+  --glow-spore:0 0 18px rgba(192,132,252,0.35);
+  --glow-ess:  0 0 18px rgba(103,232,249,0.35);
+}
+
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color: transparent; }
+html,body { height:100%; background:var(--bg); color:var(--text); font-family:'Inter',sans-serif; overflow:hidden; }
+
+/* ── LAYOUT ── */
+.app { display:grid; grid-template-columns:260px 1fr 280px; grid-template-rows:56px 1fr; height:100vh; }
+.topbar { grid-column:1/-1; background:var(--panel); border-bottom:1px solid var(--border); display:flex; align-items:center; padding:0 20px; gap:20px; z-index:10; }
+.sidebar-left  { background:var(--panel); border-right:1px solid var(--border); overflow-y:auto; display:flex; flex-direction:column; }
+.main-area     { background:var(--bg2); overflow-y:auto; padding:20px; }
+.sidebar-right { background:var(--panel); border-left:1px solid var(--border); overflow-y:auto; }
+
+/* ── TOPBAR ── */
+.logo { font-family:'Cinzel',serif; font-weight:900; font-size:1.2rem; color:var(--sap); letter-spacing:2px; flex-shrink:0; }
+.logo span { color:var(--text3); font-weight:400; font-size:0.8rem; letter-spacing:1px; display:block; margin-top:-4px; }
+.currency-strip { display:flex; gap:12px; flex:1; overflow-x:auto; align-items:center; }
+.currency-chip { display:flex; align-items:center; gap:6px; background:var(--bg3); border:1px solid var(--border); border-radius:20px; padding:4px 12px 4px 8px; white-space:nowrap; flex-shrink:0; }
+.currency-chip .dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+.currency-chip .val { font-size:0.8rem; font-weight:600; }
+.currency-chip .ps  { font-size:0.65rem; color:var(--text3); }
+.topbar-actions { display:flex; gap:8px; margin-left:auto; flex-shrink:0; }
+.icon-btn { background:var(--bg3); border:1px solid var(--border); color:var(--text2); border-radius:8px; padding:6px 10px; cursor:pointer; font-size:0.8rem; }
+.icon-btn:hover { border-color:var(--sap); color:var(--sap); }
+
+/* ── LEFT SIDEBAR: TREE ── */
+.tree-section { padding:14px; border-bottom:1px solid var(--border); }
+.tree-section h3 { font-family:'Cinzel',serif; font-size:0.75rem; letter-spacing:2px; color:var(--text3); text-transform:uppercase; margin-bottom:10px; }
+
+.tree-visual { display:flex; flex-direction:column; align-items:center; margin:6px 0 10px; position:relative; }
+.tree-svg { width:220px; height:220px; overflow:visible; }
+.tree-wrap { position:relative; display:inline-flex; align-items:center; justify-content:center; }
+
+/* Tree sway animation */
+@keyframes treeSway {
+  0%,100% { transform: rotate(-0.8deg) translateX(-0.5px); }
+  50%      { transform: rotate(0.8deg)  translateX(0.5px); }
+}
+@keyframes leafFloat {
+  0%,100% { transform: rotate(-1.5deg) scale(1);   }
+  50%      { transform: rotate(1.2deg)  scale(1.01); }
+}
+@keyframes particleDrift {
+  0%   { opacity:0;   transform: translateY(0) translateX(0) scale(0.5); }
+  20%  { opacity:0.9; }
+  80%  { opacity:0.6; }
+  100% { opacity:0;   transform: translateY(-55px) translateX(var(--drift)) scale(0.2); }
+}
+@keyframes rootPulse {
+  0%,100% { opacity:0.55; }
+  50%      { opacity:0.9; }
+}
+@keyframes auraBreath {
+  0%,100% { opacity:0.18; r:44; }
+  50%      { opacity:0.32; r:50; }
+}
+@keyframes sapDrip {
+  0%   { cy:108; opacity:0; r:2.5; }
+  30%  { opacity:0.9; }
+  90%  { opacity:0.4; }
+  100% { cy:158; opacity:0; r:1; }
+}
+
+#treeSway { transform-origin: 110px 195px; animation: treeSway 6s ease-in-out infinite; }
+#leafLayer { transform-origin: 110px 100px; animation: leafFloat 4s ease-in-out infinite; }
+
+.tree-particle { animation: particleDrift var(--dur) ease-in var(--delay) infinite; }
+
+/* Aura */
+.tree-aura { animation: auraBreath 3s ease-in-out infinite; }
+
+/* Stats */
+.tree-stats { width:100%; }
+.stat-row { display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px solid var(--border); font-size:0.75rem; }
+.stat-row:last-child { border:none; }
+.stat-label { color:var(--text3); }
+.stat-val   { color:var(--text); font-weight:600; }
+
+/* Stage badge */
+.tree-stage-badge { 
+  font-family:'Cinzel',serif; font-size:0.65rem; letter-spacing:1px; 
+  color:var(--text3); text-align:center; margin-bottom:6px; 
+  padding:2px 10px; border:1px solid var(--border); border-radius:20px; 
+  display:inline-block; background:var(--bg);
+}
+
+/* ── GENERATORS ── */
+.gen-list { padding:10px 14px; }
+.gen-card { background:var(--bg3); border:1px solid var(--border); border-radius:10px; padding:10px; margin-bottom:8px; cursor:pointer; transition:border-color 0.15s, background 0.15s; position:relative; overflow:hidden; }
+.gen-card:hover { border-color:var(--border2); background:#141f14; }
+.gen-card.affordable { border-color:var(--sap); box-shadow:var(--glow-sap); }
+.gen-card.affordable:hover { background:#0f1f0f; border-color:var(--sap2); }
+.gen-card.locked { opacity:0.4; cursor:not-allowed; }
+.gen-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; }
+.gen-name { font-size:0.85rem; font-weight:600; color:var(--text); }
+.gen-count { font-size:0.8rem; font-weight:700; color:var(--sap); background:rgba(168,224,99,0.1); padding:1px 7px; border-radius:10px; }
+.gen-desc { font-size:0.7rem; color:var(--text3); margin-bottom:5px; }
+.gen-footer { display:flex; justify-content:space-between; align-items:center; }
+.gen-prod { font-size:0.7rem; color:var(--text2); }
+.gen-cost { font-size:0.75rem; font-weight:600; }
+.gen-bar { position:absolute; bottom:0; left:0; height:2px; background:var(--sap); transition:width 0.1s; opacity:0.5; }
+
+/* ── MAIN AREA: TABS ── */
+.tabs { display:flex; gap:4px; margin-bottom:16px; flex-wrap:wrap; }
+.tab { background:var(--bg3); border:1px solid var(--border); border-radius:8px; padding:6px 14px; cursor:pointer; font-size:0.8rem; color:var(--text3); transition:all 0.15s; }
+.tab:hover { color:var(--text); }
+.tab.active { background:var(--bg3); border-color:var(--sap); color:var(--sap); box-shadow:var(--glow-sap); }
+.tab.locked { opacity:0.35; cursor:not-allowed; }
+.tab-content { display:none; }
+.tab-content.active { display:block; }
+
+/* ── CLICK AREA ── */
+.click-zone { display:flex; flex-direction:column; align-items:center; padding:20px 0 30px; }
+
+@keyframes btnRingPulse {
+  0%   { box-shadow: var(--glow-sap), inset 0 0 30px rgba(0,0,0,0.5), 0 0 0 0px rgba(168,224,99,0.4); }
+  50%  { box-shadow: var(--glow-sap), inset 0 0 30px rgba(0,0,0,0.5), 0 0 0 12px rgba(168,224,99,0); }
+  100% { box-shadow: var(--glow-sap), inset 0 0 30px rgba(0,0,0,0.5), 0 0 0 0px rgba(168,224,99,0); }
+}
+@keyframes btnLeafSpin {
+  0%,100% { transform:rotate(-3deg) scale(1);   }
+  50%     { transform:rotate(3deg)  scale(1.04); }
+}
+
+.big-tree-btn { 
+  width:160px; height:160px; border-radius:50%; 
+  background:radial-gradient(circle at 40% 35%, #1e3a1e, #0a150a); 
+  border:3px solid var(--sap); cursor:pointer; 
+  display:flex; align-items:center; justify-content:center; 
+  font-size:5rem; 
+  transition:transform 0.1s;
+  box-shadow: var(--glow-sap), inset 0 0 30px rgba(0,0,0,0.5), 0 0 0 0px rgba(168,224,99,0.4);
+  animation: btnRingPulse 2.8s ease-out infinite;
+  position:relative; overflow:visible; 
+}
+.big-tree-btn span { display:inline-block; animation: btnLeafSpin 5s ease-in-out infinite; }
+.big-tree-btn:active { transform:scale(0.92); animation:none; box-shadow:0 0 8px rgba(168,224,99,0.2); }
+.click-label { margin-top:14px; font-size:0.8rem; color:var(--text3); }
+.click-power  { font-size:1.1rem; font-weight:700; color:var(--sap); margin-top:4px; }
+.float-text { position:fixed; pointer-events:none; font-weight:700; font-size:0.9rem; color:var(--sap); animation:floatUp 1.1s ease-out forwards; z-index:9999; }
+@keyframes floatUp { 0%{opacity:1;transform:translateY(0) scale(1)} 100%{opacity:0;transform:translateY(-80px) scale(0.7)} }
+
+/* ── UPGRADE CARDS ── */
+.section-title { font-family:'Cinzel',serif; font-size:0.8rem; letter-spacing:2px; color:var(--text3); text-transform:uppercase; margin:16px 0 8px; padding-bottom:4px; border-bottom:1px solid var(--border); }
+.upgrades-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:10px; }
+.upg-card { background:var(--bg3); border:1px solid var(--border); border-radius:10px; padding:12px; cursor:pointer; transition:border-color 0.15s, background 0.15s; }
+.upg-card:hover { background:#141f14; }
+.upg-card.affordable { border-color:var(--sap); box-shadow:var(--glow-sap); }
+.upg-card.affordable:hover { background:#0f1f0f; }
+.upg-card.bought { border-color:var(--text3); opacity:0.5; cursor:default; }
+.upg-card.locked { display:none; }
+.upg-icon { font-size:1.8rem; margin-bottom:6px; }
+.upg-name { font-size:0.85rem; font-weight:600; color:var(--text); margin-bottom:3px; }
+.upg-desc { font-size:0.7rem; color:var(--text3); line-height:1.4; margin-bottom:7px; }
+.upg-cost { font-size:0.75rem; font-weight:700; }
+.upg-bought-badge { font-size:0.7rem; color:var(--text3); }
+
+/* ── PRESTIGE / PRUNE ── */
+.prestige-box { background:var(--bg3); border:1px solid var(--border2); border-radius:14px; padding:20px; margin-bottom:16px; }
+.prestige-box h2 { font-family:'Cinzel',serif; font-size:1.1rem; margin-bottom:6px; }
+.prestige-box p  { font-size:0.8rem; color:var(--text3); line-height:1.6; margin-bottom:14px; }
+.prestige-gain { background:var(--bg); border-radius:10px; padding:12px; margin-bottom:14px; }
+.prestige-gain .gain-row { display:flex; justify-content:space-between; font-size:0.8rem; padding:3px 0; }
+.prestige-gain .gain-val { font-weight:700; }
+.prestige-btn { width:100%; padding:14px; border-radius:10px; border:2px solid; font-size:1rem; font-weight:700; font-family:'Cinzel',serif; cursor:pointer; background:transparent; letter-spacing:1px; transition:background 0.2s, opacity 0.2s; }
+.prestige-btn:hover { opacity:0.85; }
+.prestige-btn.prune  { border-color:var(--sap);    color:var(--sap);    }
+.prestige-btn.prune:hover  { background:rgba(168,224,99,0.1); }
+.prestige-btn.grove  { border-color:var(--roots);  color:var(--roots);  }
+.prestige-btn.grove:hover  { background:rgba(200,169,110,0.1); }
+.prestige-btn.bloom  { border-color:var(--sun);    color:var(--sun);    }
+.prestige-btn.bloom:hover  { background:rgba(255,224,102,0.1); }
+.prestige-btn.spore  { border-color:var(--spore);  color:var(--spore);  }
+.prestige-btn.spore:hover  { background:rgba(192,132,252,0.1); }
+.prestige-btn.trans  { border-color:var(--essence);color:var(--essence);}
+.prestige-btn.trans:hover  { background:rgba(103,232,249,0.1); }
+.prestige-btn:disabled { opacity:0.3; cursor:not-allowed; transform:none; }
+
+/* ── RESEARCH ── */
+.research-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:10px; }
+.res-card { background:var(--bg3); border:1px solid var(--border); border-radius:10px; padding:12px; cursor:pointer; transition:border-color 0.15s, background 0.15s; }
+.res-card:hover { background:#141f14; }
+.res-card.affordable { border-color:var(--roots); box-shadow:var(--glow-root); }
+.res-card.bought { opacity:0.45; border-color:var(--text3); cursor:default; }
+.res-card.locked { display:none; }
+.res-icon { font-size:1.4rem; margin-bottom:5px; }
+.res-name { font-size:0.8rem; font-weight:600; color:var(--text); margin-bottom:3px; }
+.res-desc { font-size:0.68rem; color:var(--text3); line-height:1.4; margin-bottom:6px; }
+.res-cost { font-size:0.72rem; font-weight:700; color:var(--roots); }
+
+/* ── RIGHT SIDEBAR: MILESTONES ── */
+.milestone-section { padding:14px; }
+.milestone-section h3 { font-family:'Cinzel',serif; font-size:0.72rem; letter-spacing:2px; color:var(--text3); text-transform:uppercase; margin-bottom:10px; }
+.milestone-item { display:flex; gap:10px; align-items:flex-start; padding:8px; background:var(--bg3); border-radius:8px; margin-bottom:6px; border:1px solid var(--border); }
+.milestone-item.done { border-color:var(--text3); opacity:0.5; }
+.ms-icon { font-size:1.2rem; flex-shrink:0; margin-top:1px; }
+.ms-text { flex:1; }
+.ms-name { font-size:0.75rem; font-weight:600; color:var(--text); }
+.ms-desc { font-size:0.65rem; color:var(--text3); margin-top:1px; }
+.ms-prog { height:3px; background:var(--border2); border-radius:2px; margin-top:5px; }
+.ms-prog-fill { height:100%; border-radius:2px; background:var(--sap); transition:width 0.3s; }
+
+.news-ticker { padding:10px 14px; border-top:1px solid var(--border); }
+.news-ticker h3 { font-family:'Cinzel',serif; font-size:0.7rem; letter-spacing:2px; color:var(--text3); text-transform:uppercase; margin-bottom:6px; }
+.news-item { font-size:0.68rem; color:var(--text2); padding:3px 0; border-bottom:1px solid var(--border); animation:fadeIn 0.4s ease; }
+@keyframes fadeIn { from{opacity:0;transform:translateX(-6px)} to{opacity:1;transform:none} }
+
+/* ── NOTIFY ── */
+.notify-container { position:fixed; top:64px; right:16px; z-index:9998; display:flex; flex-direction:column; gap:6px; pointer-events:none; }
+.notify { background:var(--panel); border:1px solid var(--border2); border-radius:10px; padding:10px 14px; font-size:0.8rem; color:var(--text); animation:slideIn 0.25s ease, fadeOut 0.4s 2.6s ease forwards; max-width:260px; }
+.notify.good { border-color:var(--sap); color:var(--sap); }
+.notify.prestige { border-color:var(--roots); color:var(--roots); font-family:'Cinzel',serif; }
+@keyframes slideIn { from{opacity:0;transform:translateX(20px)} to{opacity:1;transform:none} }
+@keyframes fadeOut { to{opacity:0;transform:translateX(10px)} }
+
+/* ── MODAL ── */
+.modal-bg { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.75); z-index:5000; align-items:center; justify-content:center; backdrop-filter:blur(4px); }
+.modal-bg.open { display:flex; }
+.modal-box { background:var(--panel); border:1px solid var(--border2); border-radius:18px; padding:28px; max-width:440px; width:90vw; }
+.modal-box h2 { font-family:'Cinzel',serif; font-size:1.2rem; color:var(--sap); margin-bottom:8px; }
+.modal-box p  { font-size:0.82rem; color:var(--text3); line-height:1.6; margin-bottom:16px; }
+.modal-actions { display:flex; gap:10px; }
+.modal-actions button { flex:1; padding:12px; border-radius:10px; border:1px solid var(--border2); background:var(--bg3); color:var(--text); font-size:0.85rem; cursor:pointer; }
+.modal-actions button.confirm { border-color:var(--sap); color:var(--sap); font-family:'Cinzel',serif; }
+.modal-actions button.danger  { border-color:var(--red);  color:var(--red); }
+.modal-actions button:hover { opacity:0.8; }
+.modal-textarea { width:100%; height:90px; background:var(--bg); border:1px solid var(--border2); border-radius:8px; padding:8px; color:var(--text); font-size:0.75rem; font-family:monospace; resize:none; margin-bottom:12px; }
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar { width:4px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:var(--border2); border-radius:2px; }
+
+/* ── TREE UNLOCK BANNERS ── */
+.unlock-banner { background:linear-gradient(135deg, var(--bg3), var(--bg)); border:1px solid var(--border2); border-radius:14px; padding:20px; margin-bottom:16px; display:none; }
+.unlock-banner.visible { display:block; animation:fadeIn 0.5s ease; }
+.unlock-banner h3 { font-family:'Cinzel',serif; font-size:1rem; margin-bottom:6px; }
+.unlock-banner p { font-size:0.78rem; color:var(--text3); line-height:1.5; }
+
+/* ── SYNERGY DISPLAY ── */
+.synergy-row { display:flex; align-items:center; gap:10px; padding:8px 10px; background:var(--bg3); border-radius:8px; margin-bottom:6px; border:1px solid var(--border); font-size:0.75rem; }
+.synergy-row .syn-label { color:var(--text3); flex:1; }
+.synergy-row .syn-val   { font-weight:700; color:var(--sun); }
+
+/* ── SETTINGS ── */
+.settings-section { padding:16px; }
+.settings-section h3 { font-family:'Cinzel',serif; font-size:0.75rem; letter-spacing:2px; color:var(--text3); text-transform:uppercase; margin-bottom:12px; }
+.set-btn { width:100%; padding:10px; border-radius:8px; border:1px solid var(--border2); background:var(--bg3); color:var(--text); font-size:0.82rem; cursor:pointer; margin-bottom:8px; text-align:left; }
+.set-btn:hover { border-color:var(--sap); color:var(--sap); }
+.set-btn.danger { border-color:var(--red); color:var(--red); }
+.set-btn.danger:hover { background:rgba(239,68,68,0.08); }
+
+.autosave-row { display:flex; align-items:center; justify-content:space-between; }
+.autosave-label { font-size:0.8rem; color:var(--text2); }
+.autosave-toggle { padding:4px 14px; border-radius:20px; border:1px solid var(--sap); background:rgba(168,224,99,0.12); color:var(--sap); font-size:0.75rem; font-weight:700; cursor:pointer; letter-spacing:1px; }
+.autosave-toggle.off { border-color:var(--text3); background:transparent; color:var(--text3); }
+.autosave-intervals { display:flex; gap:6px; }
+.interval-btn { padding:3px 10px; border-radius:6px; border:1px solid var(--border2); background:var(--bg3); color:var(--text3); font-size:0.72rem; cursor:pointer; }
+.interval-btn.active { border-color:var(--sap); color:var(--sap); background:rgba(168,224,99,0.1); }
+.autosave-status { font-size:0.7rem; color:var(--text3); margin-top:8px; padding:6px 10px; background:var(--bg); border-radius:6px; border:1px solid var(--border); }
+
+/* COLOR HELPERS */
+.c-sap    { color:var(--sap); }
+.c-roots  { color:var(--roots); }
+.c-sun    { color:var(--sun); }
+.c-spore  { color:var(--spore); }
+.c-ess    { color:var(--essence); }
+
+/* ── MOBILE NAV BAR ── */
+.mobile-nav { display:none; }
+
+/* responsive */
+@media(max-width:900px) {
+  html, body { overflow:hidden; height:100%; height:100dvh; }
+
+  .app {
+    grid-template-columns: 1fr;
+    grid-template-rows: 50px 1fr 52px;
+    height: 100dvh;
+  }
+
+  .topbar {
+    padding: 0 12px;
+    gap: 10px;
+  }
+
+  .logo span { display:none; }
+  .logo { font-size:1rem; }
+
+  .topbar-actions button span { display:none; }
+
+  .sidebar-left  { display:none; }
+  .sidebar-right { display:none; }
+
+  .main-area {
+    padding: 10px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 60px;
+  }
+
+  /* Mobile bottom nav */
+  .mobile-nav {
+    display: flex;
+    grid-column: 1/-1;
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    z-index: 100;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .mobile-nav button {
+    flex: 1;
+    background: none;
+    border: none;
+    color: var(--text3);
+    font-size: 0.6rem;
+    padding: 8px 4px 6px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    transition: color 0.15s;
+  }
+
+  .mobile-nav button .nav-icon { font-size: 1.3rem; line-height:1; }
+  .mobile-nav button.active { color: var(--sap); }
+
+  /* Mobile panels that slide in */
+  .mobile-panel {
+    display: none;
+    position: fixed;
+    inset: 50px 0 52px 0;
+    background: var(--panel);
+    z-index: 200;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: env(safe-area-inset-bottom);
+    animation: slideUp 0.22s ease;
+  }
+  .mobile-panel.open { display: block; }
+  @keyframes slideUp { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:none} }
+
+  .big-tree-btn { width:130px; height:130px; font-size:4rem; }
+
+  .upgrades-grid { grid-template-columns: 1fr 1fr; gap:8px; }
+  .research-grid { grid-template-columns: 1fr 1fr; gap:8px; }
+
+  .tabs { gap:4px; }
+  .tab  { padding:5px 10px; font-size:0.75rem; }
+
+  .currency-strip { gap:8px; }
+  .currency-chip  { padding:3px 8px 3px 6px; }
+  .currency-chip .val { font-size:0.75rem; }
+  .currency-chip .ps  { font-size:0.6rem; }
+}
+
+@media(max-width:480px) {
+  .upgrades-grid { grid-template-columns: 1fr; }
+  .research-grid { grid-template-columns: 1fr; }
+}
+
+/* iPad landscape — show sidebars but narrower */
+@media(min-width:901px) and (max-width:1200px) {
+  .app { grid-template-columns: 220px 1fr 240px; }
+}
+
+/* Safe area support for iPhone notch/home bar */
+.topbar { padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
+
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- TOPBAR -->
+  <header class="topbar">
+    <div class="logo">GROVE<span>The Tree Incremental</span></div>
+    <div class="currency-strip" id="currencyStrip"></div>
+    <div class="topbar-actions">
+      <button class="icon-btn" onclick="openModal('modalSave')">💾 Save</button>
+      <button class="icon-btn" onclick="openExport()">📤</button>
+      <button class="icon-btn" onclick="openImport()">📥</button>
+    </div>
+  </header>
+
+  <!-- LEFT SIDEBAR -->
+  <aside class="sidebar-left" id="sidebarLeft">
+    <div class="tree-section">
+      <h3>Your Grove</h3>
+      <div class="tree-visual">
+        <div class="tree-wrap">
+          <svg class="tree-svg" id="treeSVG" viewBox="0 0 220 220" xmlns="http://www.w3.org/2000/svg">
+            <!-- Tree drawn entirely by drawTree() -->
+          </svg>
+        </div>
+        <div id="treeStageBadge" class="tree-stage-badge">Seedling</div>
+      </div>
+      <div class="tree-stats" id="treeStats"></div>
+    </div>
+
+    <div class="tree-section">
+      <h3>Generators</h3>
+      <div class="gen-list" id="generatorList"></div>
+    </div>
+  </aside>
+
+  <!-- MAIN AREA -->
+  <main class="main-area" id="mainArea">
+    <div class="tabs" id="tabBar"></div>
+
+    <!-- GROVE TAB -->
+    <div class="tab-content active" id="tab-grove">
+      <div class="click-zone">
+        <button class="big-tree-btn" id="mainBtn"><span>🌳</span></button>
+        <div class="click-label">Tap to harvest Sap</div>
+        <div class="click-power" id="clickPowerDisplay">+1 Sap / click</div>
+      </div>
+
+      <div class="section-title">Upgrades</div>
+      <div class="upgrades-grid" id="upgradesGrid"></div>
+    </div>
+
+    <!-- PRESTIGE TAB -->
+    <div class="tab-content" id="tab-prestige">
+      <div id="prestigeContent"></div>
+    </div>
+
+    <!-- RESEARCH TAB -->
+    <div class="tab-content" id="tab-research">
+      <div class="section-title">Research <span style="color:var(--text3);font-size:0.7rem;font-family:Inter">(costs Roots)</span></div>
+      <div class="research-grid" id="researchGrid"></div>
+    </div>
+
+    <!-- SYNERGIES TAB -->
+    <div class="tab-content" id="tab-synergy">
+      <div class="section-title">Active Synergies</div>
+      <div id="synergyList"></div>
+    </div>
+
+    <!-- SETTINGS TAB -->
+    <div class="tab-content" id="tab-settings">
+      <div class="settings-section">
+        <h3>Save & Data</h3>
+        <button class="set-btn" onclick="saveGame(true)">💾 Save Game</button>
+        <button class="set-btn" onclick="openExport()">📤 Export Save</button>
+        <button class="set-btn" onclick="openImport()">📥 Import Save</button>
+
+        <h3 style="margin-top:16px">Auto Save</h3>
+        <div class="autosave-row">
+          <span class="autosave-label">Auto Save</span>
+          <button class="autosave-toggle" id="autosaveToggle" onclick="toggleAutosave()">ON</button>
+        </div>
+        <div class="autosave-row" style="margin-top:6px">
+          <span class="autosave-label">Interval</span>
+          <div class="autosave-intervals" id="autosaveIntervals">
+            <button onclick="setAutosaveInterval(15)"  class="interval-btn" data-sec="15">15s</button>
+            <button onclick="setAutosaveInterval(30)"  class="interval-btn active" data-sec="30">30s</button>
+            <button onclick="setAutosaveInterval(60)"  class="interval-btn" data-sec="60">1m</button>
+            <button onclick="setAutosaveInterval(300)" class="interval-btn" data-sec="300">5m</button>
+          </div>
+        </div>
+        <div class="autosave-status" id="autosaveStatus">Next save in <span id="autosaveCountdown">30</span>s</div>
+
+        <h3 style="margin-top:20px;color:var(--red)">Danger Zone</h3>
+        <button class="set-btn danger" onclick="openModal('modalReset')" style="font-weight:600">🗑️ Reset All Data</button>
+        <div style="font-size:0.7rem;color:var(--text3);margin-top:4px;line-height:1.5">Permanently deletes all progress, upgrades, prestige, and currencies. Cannot be undone.</div>
+
+        <h3 style="margin-top:16px">Info</h3>
+        <div style="font-size:0.75rem;color:var(--text3);line-height:1.8">
+          <div>Version: 1.0.0</div>
+          <div>© 2026 Grove — All Rights Reserved</div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- RIGHT SIDEBAR -->
+  <aside class="sidebar-right">
+    <div class="milestone-section">
+      <h3>Milestones</h3>
+      <div id="milestoneList"></div>
+    </div>
+    <div class="news-ticker">
+      <h3>Log</h3>
+      <div id="newsLog"></div>
+    </div>
+  </aside>
+
+</div>
+
+<!-- MOBILE BOTTOM NAV -->
+<nav class="mobile-nav" id="mobileNav">
+  <button class="active" onclick="mobileNavTo('game')" id="mnav-game">
+    <span class="nav-icon">🌳</span>Game
+  </button>
+  <button onclick="mobileNavTo('gens')" id="mnav-gens">
+    <span class="nav-icon">🌱</span>Gens
+  </button>
+  <button onclick="mobileNavTo('milestones')" id="mnav-milestones">
+    <span class="nav-icon">🏆</span>Goals
+  </button>
+  <button onclick="mobileNavTo('log')" id="mnav-log">
+    <span class="nav-icon">📋</span>Log
+  </button>
+</nav>
+
+<!-- MOBILE PANELS -->
+<div class="mobile-panel" id="mpanel-gens">
+  <div class="tree-section" style="padding:12px">
+    <h3 style="font-family:'Cinzel',serif;font-size:0.72rem;letter-spacing:2px;color:var(--text3);text-transform:uppercase;margin-bottom:8px">Generators</h3>
+    <div id="generatorListMobile"></div>
+  </div>
+</div>
+<div class="mobile-panel" id="mpanel-milestones">
+  <div class="milestone-section">
+    <h3>Milestones</h3>
+    <div id="milestoneListMobile"></div>
+  </div>
+</div>
+<div class="mobile-panel" id="mpanel-log">
+  <div style="padding:14px">
+    <h3 style="font-family:'Cinzel',serif;font-size:0.72rem;letter-spacing:2px;color:var(--text3);text-transform:uppercase;margin-bottom:8px">Log</h3>
+    <div id="newsLogMobile"></div>
+  </div>
+</div>
+<div class="notify-container" id="notifyContainer"></div>
+
+<!-- MODALS -->
+<div class="modal-bg" id="modalReset">
+  <div class="modal-box">
+    <h2 style="color:var(--red)">🗑️ Reset All Data</h2>
+    <p>This will permanently erase <strong style="color:var(--text)">all progress</strong> — every Sap, Root, upgrade, research, prestige layer, and milestone. Your save will be deleted from this browser.</p>
+    <p style="color:var(--red);font-size:0.78rem;margin-top:-8px">There is no undo.</p>
+    <div class="modal-actions">
+      <button onclick="closeModal('modalReset')">Cancel</button>
+      <button class="danger" onclick="hardReset()">Reset Everything</button>
+    </div>
+  </div>
+</div>
+<div class="modal-bg" id="modalSave">
+  <div class="modal-box">
+    <h2>💾 Game Saved</h2>
+    <p>Your progress has been saved to this browser.</p>
+    <div class="modal-actions"><button class="confirm" onclick="closeModal('modalSave')">OK</button></div>
+  </div>
+</div>
+<div class="modal-bg" id="modalExport">
+  <div class="modal-box">
+    <h2>📤 Export Save</h2>
+    <p>Copy this code and keep it safe.</p>
+    <textarea class="modal-textarea" id="exportTA" readonly></textarea>
+    <div class="modal-actions">
+      <button onclick="copyExport()">📋 Copy</button>
+      <button class="confirm" onclick="closeModal('modalExport')">Done</button>
+    </div>
+  </div>
+</div>
+<div class="modal-bg" id="modalImport">
+  <div class="modal-box">
+    <h2>📥 Import Save</h2>
+    <p>Paste your save code below. This overwrites current progress.</p>
+    <textarea class="modal-textarea" id="importTA" placeholder="Paste here…"></textarea>
+    <div class="modal-actions">
+      <button onclick="closeModal('modalImport')">Cancel</button>
+      <button class="confirm" onclick="doImport()">Import</button>
+    </div>
+  </div>
+</div>
+<div class="modal-bg" id="modalPrestige">
+  <div class="modal-box" id="modalPrestigeBox">
+  </div>
+</div>
+
+<script>
+'use strict';
+
+/* ═══════════════════════════════════════════════════════════════
+   GROVE — THE TREE INCREMENTAL
+   © 2026 — All Rights Reserved
+═══════════════════════════════════════════════════════════════ */
+
+// ── FORMAT UTILS ──────────────────────────────────────────────
+function fmt(n) {
+  if (!isFinite(n)||isNaN(n)) return '∞';
+  if (n < 0) return '-' + fmt(-n);
+  // Show decimals for small numbers
+  if (n < 1)     return n.toFixed(2);
+  if (n < 10)    return n.toFixed(1);
+  if (n < 10000) return Math.floor(n).toLocaleString('en-US');
+  n = Math.floor(n);
+  const S = ['','k','M','B','T','Qa','Qi','Sx','Sp','Oc','No','Dc','Ud','Dd'];
+  let t = Math.min(Math.floor(Math.log10(n)/3), S.length-1);
+  let sc = n / Math.pow(1000, t);
+  let dc = sc >= 100 ? 0 : sc >= 10 ? 1 : 2;
+  if (parseFloat(sc.toFixed(dc)) >= 1000 && t < S.length-1) {
+    t++; sc = n/Math.pow(1000,t); dc = sc>=100?0:sc>=10?1:2;
+  }
+  return sc.toFixed(dc) + S[t];
+}
+function fmtRate(n) {
+  // Always show meaningful decimals for rates
+  if (!isFinite(n)||isNaN(n)) return '0';
+  if (n === 0) return '0';
+  if (n < 0.01) return n.toFixed(3);
+  if (n < 1)    return n.toFixed(2);
+  if (n < 10)   return n.toFixed(2);
+  return fmt(n);
+}
+function fmtTime(s) {
+  if (s < 60) return Math.floor(s)+'s';
+  if (s < 3600) return Math.floor(s/60)+'m '+Math.floor(s%60)+'s';
+  return Math.floor(s/3600)+'h '+Math.floor((s%3600)/60)+'m';
+}
+function fmtBig(n) {
+  const { main, sub } = scoreBreak(n);
+  return sub ? `${main} <small style="color:var(--text3);font-size:0.75em">(${sub})</small>` : main;
+}
+function scoreBreak(n) {
+  if (!isFinite(n)||isNaN(n)) return {main:'∞',sub:''};
+  n = Math.floor(n);
+  if (n < 1e6) return { main: n.toLocaleString('en-US'), sub: '' };
+  return { main: fmt(n), sub: n.toLocaleString('en-US') };
+}
+
+// ── GAME STATE ────────────────────────────────────────────────
+const DEFAULT_STATE = () => ({
+  // currencies
+  sap: 0, totalSap: 0,
+  roots: 0, totalRoots: 0,
+  sunlight: 0, totalSunlight: 0,
+  spores: 0, totalSpores: 0,
+  essence: 0, totalEssence: 0,
+  // prestige layers
+  prunings: 0,       // sap prestige
+  groveAge: 0,       // roots prestige
+  blooms: 0,         // sunlight prestige
+  sporeCycles: 0,    // spore prestige
+  transcendences: 0, // essence prestige
+  // persistent multipliers
+  pruningMult: 1,    // carries across pruning
+  groveBonus: 1,     // carries across grove age
+  bloomBonus: 1,
+  sporeBonus: 1,
+  essenceBonus: 1,
+  // generators (counts)
+  gens: {},
+  // upgrades & research bought
+  upgrades: {},
+  research: {},
+  // milestones achieved
+  milestones: {},
+  // stats
+  totalClicks: 0,
+  playTime: 0,
+  startTime: Date.now(),
+  lastSave: Date.now(),
+  // unlock flags
+  unlocked: { sap: true, roots: false, sunlight: false, spores: false, essence: false },
+  // tree growth stage 0-10
+  treeStage: 0,
+});
+
+let G = DEFAULT_STATE();
+let lastTick = Date.now();
+let activeTab = 'grove';
+
+// ── GENERATORS DATA ───────────────────────────────────────────
+const GENS = [
+  // SAP generators
+  { id:'g_sprout',   name:'Sprout',        currency:'sap',      base:0.1,  cost:10,   costMult:1.12, desc:'A tiny sprout drips Sap slowly.', icon:'🌱', unlockSap:0 },
+  { id:'g_twig',     name:'Twig',          currency:'sap',      base:0.5,  cost:60,   costMult:1.14, desc:'Flexible twigs channel Sap flow.', icon:'🌿', unlockSap:50 },
+  { id:'g_branch',   name:'Branch',        currency:'sap',      base:3,    cost:400,  costMult:1.15, desc:'Branches accelerate the flow.', icon:'🌲', unlockSap:200 },
+  { id:'g_burl',     name:'Burl',          currency:'sap',      base:12,   cost:2500, costMult:1.16, desc:'Ancient burls hold vast Sap reserves.', icon:'🪵', unlockSap:1500 },
+  { id:'g_heartwood',name:'Heartwood',     currency:'sap',      base:60,   cost:15000,costMult:1.17, desc:'The core of the tree pulses with Sap.', icon:'🫀', unlockSap:10000 },
+  { id:'g_canopy',   name:'Canopy',        currency:'sap',      base:300,  cost:80000,costMult:1.18, desc:'Vast canopy captures every drop.', icon:'🌳', unlockSap:50000 },
+  // ROOT generators (unlocked with roots currency)
+  { id:'g_rootlet',  name:'Rootlet',       currency:'roots',    base:0.05, cost:5,    costMult:1.13, desc:'Thin rootlets sip moisture.', icon:'🪱', unlockRoots:0 },
+  { id:'g_taproot',  name:'Taproot',       currency:'roots',    base:0.4,  cost:40,   costMult:1.14, desc:'Deep taproots draw richness.', icon:'🌾', unlockRoots:20 },
+  { id:'g_mycelium', name:'Mycelium',      currency:'roots',    base:2.5,  cost:280,  costMult:1.15, desc:'Fungal networks multiply output.', icon:'🍄', unlockRoots:150 },
+  { id:'g_deeproot', name:'Deep Root',     currency:'roots',    base:15,   cost:2000, costMult:1.16, desc:'Ancient roots reach aquifers.', icon:'⛏️', unlockRoots:1200 },
+  { id:'g_rhizome',  name:'Rhizome',       currency:'roots',    base:80,   cost:15000,costMult:1.17, desc:'Horizontal rhizomes span the grove.', icon:'🧬', unlockRoots:10000 },
+  // SUNLIGHT generators
+  { id:'g_sunshard', name:'Sun Shard',     currency:'sunlight', base:0.1,  cost:8,    costMult:1.13, desc:'A sliver of light.', icon:'✨', unlockSunlight:0 },
+  { id:'g_leafpair', name:'Leaf Pair',     currency:'sunlight', base:0.8,  cost:60,   costMult:1.14, desc:'Photosynthetic duo.', icon:'🍃', unlockSunlight:30 },
+  { id:'g_sunbloom', name:'Sunbloom',      currency:'sunlight', base:5,    cost:450,  costMult:1.15, desc:'Flowers that track the sun.', icon:'🌸', unlockSunlight:200 },
+  { id:'g_corona',   name:'Solar Corona',  currency:'sunlight', base:28,   cost:3500, costMult:1.16, desc:'Harnesses solar flares.', icon:'☀️', unlockSunlight:1500 },
+  { id:'g_aurora',   name:'Aurora',        currency:'sunlight', base:150,  cost:25000,costMult:1.17, desc:'Draws energy from auroras.', icon:'🌌', unlockSunlight:12000 },
+  // SPORE generators
+  { id:'g_spore1',   name:'Spore Puff',    currency:'spores',   base:0.08, cost:6,    costMult:1.13, desc:'A tiny puff of spores.', icon:'🫧', unlockSpores:0 },
+  { id:'g_spore2',   name:'Spore Cloud',   currency:'spores',   base:0.6,  cost:55,   costMult:1.14, desc:'A drifting cloud.', icon:'💨', unlockSpores:25 },
+  { id:'g_spore3',   name:'Spore Storm',   currency:'spores',   base:4,    cost:400,  costMult:1.15, desc:'A torrential storm of spores.', icon:'🌪️', unlockSpores:180 },
+  { id:'g_spore4',   name:'Spore Matrix',  currency:'spores',   base:25,   cost:3200, costMult:1.16, desc:'Organized spore networks.', icon:'🔮', unlockSpores:1400 },
+  { id:'g_spore5',   name:'Spore Nexus',   currency:'spores',   base:140,  cost:22000,costMult:1.17, desc:'A convergence of spore energy.', icon:'⚡', unlockSpores:10000 },
+  // ESSENCE generators
+  { id:'g_ess1',     name:'Spark',         currency:'essence',  base:0.05, cost:4,    costMult:1.12, desc:'A spark of pure essence.', icon:'💫', unlockEssence:0 },
+  { id:'g_ess2',     name:'Wisp',          currency:'essence',  base:0.5,  cost:45,   costMult:1.13, desc:'A drifting wisp.', icon:'🌟', unlockEssence:20 },
+  { id:'g_ess3',     name:'Orb',           currency:'essence',  base:3.5,  cost:380,  costMult:1.14, desc:'A stable essence orb.', icon:'🔵', unlockEssence:170 },
+  { id:'g_ess4',     name:'Rift',          currency:'essence',  base:22,   cost:2800, costMult:1.15, desc:'A rift through dimensions.', icon:'🌀', unlockEssence:1200 },
+  { id:'g_ess5',     name:'Singularity',   currency:'essence',  base:130,  cost:20000,costMult:1.16, desc:'A point of infinite density.', icon:'🎆', unlockEssence:9000 },
+];
+
+// ── UPGRADES DATA ─────────────────────────────────────────────
+const UPGRADES = [
+  // SAP TIER 1
+  { id:'u_click1',   name:'Better Bark',      icon:'🪵', desc:'×2 click power',           cost:25,      cur:'sap',      effect:'clickMult',  val:2,    req:{totalSap:10}},
+  { id:'u_sprout1',  name:'Sprout Boost',     icon:'🌱', desc:'×2 Sprout output',         cost:80,      cur:'sap',      effect:'genMult',    gen:'g_sprout',   val:2, req:{totalSap:40}},
+  { id:'u_click2',   name:'Sap Surge',        icon:'💧', desc:'×3 click power',           cost:300,     cur:'sap',      effect:'clickMult',  val:3,    req:{totalSap:150}},
+  { id:'u_twig1',    name:'Twig Network',     icon:'🌿', desc:'×2 Twig output',           cost:600,     cur:'sap',      effect:'genMult',    gen:'g_twig',     val:2, req:{totalSap:300}},
+  { id:'u_sprout2',  name:'Deep Roots I',     icon:'🌱', desc:'×4 Sprout output',         cost:1500,    cur:'sap',      effect:'genMult',    gen:'g_sprout',   val:4, req:{totalSap:800}},
+  { id:'u_click3',   name:'Flowing Sap',      icon:'🌊', desc:'×5 click power',           cost:5000,    cur:'sap',      effect:'clickMult',  val:5,    req:{totalSap:2500}},
+  { id:'u_branch1',  name:'Branch Lattice',   icon:'🌲', desc:'×3 Branch output',         cost:8000,    cur:'sap',      effect:'genMult',    gen:'g_branch',   val:3, req:{totalSap:5000}},
+  { id:'u_all1',     name:'Sap Festival',     icon:'🎉', desc:'×2 ALL Sap generators',    cost:25000,   cur:'sap',      effect:'allGenMult', curFilter:'sap', val:2, req:{totalSap:15000}},
+  { id:'u_burl1',    name:'Burl Ring',        icon:'🪵', desc:'×3 Burl output',           cost:60000,   cur:'sap',      effect:'genMult',    gen:'g_burl',     val:3, req:{totalSap:40000}},
+  { id:'u_click4',   name:'Sap Mastery',      icon:'✨', desc:'×8 click power',           cost:150000,  cur:'sap',      effect:'clickMult',  val:8,    req:{totalSap:100000}},
+  { id:'u_all2',     name:'Ancient Grove',    icon:'🌳', desc:'×3 ALL Sap generators',    cost:500000,  cur:'sap',      effect:'allGenMult', curFilter:'sap', val:3, req:{prunings:1}},
+  { id:'u_heart1',   name:'Heartwood Pulse',  icon:'🫀', desc:'×4 Heartwood output',      cost:1e6,     cur:'sap',      effect:'genMult',    gen:'g_heartwood',val:4, req:{prunings:1}},
+  { id:'u_canopy1',  name:'Canopy Expanse',   icon:'🌳', desc:'×5 Canopy output',         cost:5e6,     cur:'sap',      effect:'genMult',    gen:'g_canopy',   val:5, req:{prunings:2}},
+  { id:'u_click5',   name:'Sap Transcendence',icon:'🌌', desc:'×15 click power',          cost:20e6,    cur:'sap',      effect:'clickMult',  val:15,   req:{prunings:3}},
+  // ROOTS TIER
+  { id:'u_root1',    name:'Root Surge',       icon:'🌾', desc:'×2 click roots power',     cost:30,      cur:'roots',    effect:'clickMult',  val:2,    req:{totalRoots:10}},
+  { id:'u_rootlet1', name:'Rootlet Boost',    icon:'🪱', desc:'×2 Rootlet output',        cost:100,     cur:'roots',    effect:'genMult',    gen:'g_rootlet',  val:2, req:{totalRoots:50}},
+  { id:'u_tap1',     name:'Deep Tap',         icon:'🌾', desc:'×3 Taproot output',        cost:500,     cur:'roots',    effect:'genMult',    gen:'g_taproot',  val:3, req:{totalRoots:250}},
+  { id:'u_myc1',     name:'Mycelium Web',     icon:'🍄', desc:'×3 Mycelium output',       cost:3000,    cur:'roots',    effect:'genMult',    gen:'g_mycelium', val:3, req:{totalRoots:1500}},
+  { id:'u_allroot1', name:'Root Symphony',    icon:'🎵', desc:'×2 ALL Root generators',   cost:20000,   cur:'roots',    effect:'allGenMult', curFilter:'roots',val:2, req:{totalRoots:12000}},
+  { id:'u_deep1',    name:'Aquifer Tap',      icon:'⛏️', desc:'×4 Deep Root output',      cost:80000,   cur:'roots',    effect:'genMult',    gen:'g_deeproot', val:4, req:{groveAge:1}},
+  { id:'u_allroot2', name:'Root Network',     icon:'🧬', desc:'×3 ALL Root generators',   cost:300000,  cur:'roots',    effect:'allGenMult', curFilter:'roots',val:3, req:{groveAge:1}},
+  // SUNLIGHT TIER
+  { id:'u_sun1',     name:'Solar Lens',       icon:'🔆', desc:'×2 Sun Shard output',      cost:20,      cur:'sunlight', effect:'genMult',    gen:'g_sunshard', val:2, req:{totalSunlight:10}},
+  { id:'u_sun2',     name:'Leaf Canopy',      icon:'🍃', desc:'×2 Leaf Pair output',      cost:120,     cur:'sunlight', effect:'genMult',    gen:'g_leafpair', val:2, req:{totalSunlight:60}},
+  { id:'u_sun3',     name:'Bloom Burst',      icon:'🌸', desc:'×3 Sunbloom output',       cost:1200,    cur:'sunlight', effect:'genMult',    gen:'g_sunbloom', val:3, req:{totalSunlight:600}},
+  { id:'u_allsun1',  name:'Solar Festival',   icon:'☀️', desc:'×2 ALL Sunlight gens',     cost:10000,   cur:'sunlight', effect:'allGenMult', curFilter:'sunlight',val:2, req:{totalSunlight:6000}},
+  { id:'u_sun4',     name:'Corona Surge',     icon:'🌟', desc:'×4 Solar Corona output',   cost:80000,   cur:'sunlight', effect:'genMult',    gen:'g_corona',   val:4, req:{blooms:1}},
+  // SPORE TIER
+  { id:'u_sp1',      name:'Spore Burst',      icon:'🫧', desc:'×2 Spore Puff output',     cost:15,      cur:'spores',   effect:'genMult',    gen:'g_spore1',   val:2, req:{totalSpores:8}},
+  { id:'u_sp2',      name:'Cloud Seeding',    icon:'💨', desc:'×2 Spore Cloud output',    cost:100,     cur:'spores',   effect:'genMult',    gen:'g_spore2',   val:2, req:{totalSpores:50}},
+  { id:'u_sp3',      name:'Storm Lash',       icon:'🌪️', desc:'×3 Spore Storm output',    cost:900,     cur:'spores',   effect:'genMult',    gen:'g_spore3',   val:3, req:{totalSpores:500}},
+  { id:'u_allsp1',   name:'Spore Symphony',   icon:'⚗️', desc:'×2 ALL Spore gens',        cost:8000,    cur:'spores',   effect:'allGenMult', curFilter:'spores',val:2, req:{totalSpores:4000}},
+  { id:'u_sp4',      name:'Matrix Pulse',     icon:'🔮', desc:'×4 Spore Matrix output',   cost:60000,   cur:'spores',   effect:'genMult',    gen:'g_spore4',   val:4, req:{sporeCycles:1}},
+  // ESSENCE TIER
+  { id:'u_es1',      name:'Spark Ignition',   icon:'💫', desc:'×2 Spark output',          cost:10,      cur:'essence',  effect:'genMult',    gen:'g_ess1',     val:2, req:{totalEssence:5}},
+  { id:'u_es2',      name:'Wisp Lure',        icon:'🌟', desc:'×2 Wisp output',           cost:80,      cur:'essence',  effect:'genMult',    gen:'g_ess2',     val:2, req:{totalEssence:40}},
+  { id:'u_es3',      name:'Orb Stabilizer',   icon:'🔵', desc:'×3 Orb output',            cost:700,     cur:'essence',  effect:'genMult',    gen:'g_ess3',     val:3, req:{totalEssence:350}},
+  { id:'u_alles1',   name:'Essence Harmony',  icon:'🌌', desc:'×2 ALL Essence gens',      cost:6000,    cur:'essence',  effect:'allGenMult', curFilter:'essence',val:2, req:{totalEssence:3000}},
+  { id:'u_es4',      name:'Rift Amplifier',   icon:'🌀', desc:'×4 Rift output',           cost:50000,   cur:'essence',  effect:'genMult',    gen:'g_ess4',     val:4, req:{transcendences:1}},
+];
+
+// ── RESEARCH DATA ─────────────────────────────────────────────
+const RESEARCH = [
+  // ROOTS RESEARCH (basic)
+  { id:'r_auto1',   name:'Auto Harvest',     icon:'⚙️', desc:'Unlock auto-tap: 1 sap/sec baseline',   cost:2,  cur:'roots', req:{prunings:1}, effect:'autoTap', val:1 },
+  { id:'r_click1',  name:'Reinforced Bark',  icon:'🪵', desc:'Click power ×2 permanently',            cost:3,  cur:'roots', req:{prunings:1}, effect:'clickMult', val:2 },
+  { id:'r_gen1',    name:'Sap Circulation',  icon:'💧', desc:'All Sap gens ×1.5 permanently',         cost:5,  cur:'roots', req:{prunings:1}, effect:'allGenMult', curFilter:'sap', val:1.5 },
+  { id:'r_root1',   name:'Root Expansion',   icon:'🌾', desc:'All Root gens ×2 permanently',          cost:4,  cur:'roots', req:{groveAge:1}, effect:'allGenMult', curFilter:'roots', val:2 },
+  { id:'r_cross1',  name:'Sap-Root Synergy', icon:'🔗', desc:'Roots/sec adds 10% to Sap/sec',        cost:8,  cur:'roots', req:{groveAge:1}, effect:'synergy', val:'rootsBoostSap', syn:0.1 },
+  { id:'r_prune1',  name:'Efficient Pruning',icon:'✂️', desc:'Pruning bonus ×1.5',                   cost:6,  cur:'roots', req:{prunings:2}, effect:'prestigeMult', ptype:'pruning', val:1.5 },
+  { id:'r_sun1',    name:'Photosynthesis+',  icon:'☀️', desc:'Sunlight gens ×1.5',                   cost:10, cur:'roots', req:{blooms:1},   effect:'allGenMult', curFilter:'sunlight', val:1.5 },
+  { id:'r_sun2',    name:'Solar Battery',    icon:'🔋', desc:'Sunlight/sec ×2',                       cost:15, cur:'roots', req:{blooms:1},   effect:'allGenMult', curFilter:'sunlight', val:2 },
+  { id:'r_spore1',  name:'Spore Science',    icon:'🔬', desc:'Spore gens ×2',                         cost:12, cur:'roots', req:{sporeCycles:1}, effect:'allGenMult', curFilter:'spores', val:2 },
+  { id:'r_cross2',  name:'Sun-Sap Flow',     icon:'🌞', desc:'Sunlight/sec adds 5% to Sap/sec',      cost:20, cur:'roots', req:{blooms:1},   effect:'synergy', val:'sunBoostSap', syn:0.05 },
+  { id:'r_ess1',    name:'Essence Theory',   icon:'💎', desc:'Essence gens ×2',                       cost:20, cur:'roots', req:{transcendences:1}, effect:'allGenMult', curFilter:'essence', val:2 },
+  { id:'r_cross3',  name:'Essence Loop',     icon:'♾️', desc:'Essence/sec ×1.5 boosts ALL production',cost:30, cur:'roots', req:{transcendences:1}, effect:'synergy', val:'essBoostAll', syn:0.1 },
+  { id:'r_mega1',   name:'Grove Harmony',    icon:'🌳', desc:'ALL generators ×2',                     cost:50, cur:'roots', req:{transcendences:2}, effect:'globalMult', val:2 },
+  { id:'r_mega2',   name:'Ancient Wisdom',   icon:'📜', desc:'ALL generators ×3',                     cost:100,cur:'roots', req:{transcendences:3}, effect:'globalMult', val:3 },
+];
+
+// ── MILESTONES ────────────────────────────────────────────────
+const MILESTONES = [
+  { id:'ms_sap1',   name:'First Drop',       icon:'💧', desc:'Collect 100 Sap',       check: g => g.totalSap >= 100,          cur:'sap',     target:100 },
+  { id:'ms_sap2',   name:'Sap River',        icon:'🌊', desc:'Collect 10,000 Sap',    check: g => g.totalSap >= 10000,        cur:'sap',     target:10000 },
+  { id:'ms_sap3',   name:'Sap Ocean',        icon:'🌊', desc:'Collect 1M Sap',        check: g => g.totalSap >= 1e6,          cur:'sap',     target:1e6 },
+  { id:'ms_sap4',   name:'Eternal Flow',     icon:'♾️', desc:'Collect 1B Sap',        check: g => g.totalSap >= 1e9,          cur:'sap',     target:1e9 },
+  { id:'ms_roots1', name:'First Root',       icon:'🌾', desc:'Collect 10 Roots',      check: g => g.totalRoots >= 10,         cur:'roots',   target:10 },
+  { id:'ms_roots2', name:'Deep Network',     icon:'🧬', desc:'Collect 1,000 Roots',   check: g => g.totalRoots >= 1000,       cur:'roots',   target:1000 },
+  { id:'ms_prune1', name:'First Pruning',    icon:'✂️', desc:'Prune the tree once',   check: g => g.prunings >= 1 },
+  { id:'ms_prune3', name:'Seasoned Pruner',  icon:'🌿', desc:'Prune 3 times',         check: g => g.prunings >= 3 },
+  { id:'ms_prune5', name:'Master Pruner',    icon:'🌳', desc:'Prune 5 times',         check: g => g.prunings >= 5 },
+  { id:'ms_sun1',   name:'First Light',      icon:'☀️', desc:'Collect 100 Sunlight',  check: g => g.totalSunlight >= 100,     cur:'sunlight',target:100 },
+  { id:'ms_click1', name:'Green Thumb',      icon:'👍', desc:'Click 100 times',       check: g => g.totalClicks >= 100 },
+  { id:'ms_click2', name:'Dedicated',        icon:'💪', desc:'Click 1,000 times',     check: g => g.totalClicks >= 1000 },
+  { id:'ms_bloom1', name:'First Bloom',      icon:'🌸', desc:'Bloom once',            check: g => g.blooms >= 1 },
+  { id:'ms_spore1', name:'Sporulated',       icon:'🍄', desc:'Complete a Spore Cycle',check: g => g.sporeCycles >= 1 },
+  { id:'ms_trans1', name:'Transcended',      icon:'🌌', desc:'Transcend once',        check: g => g.transcendences >= 1 },
+  { id:'ms_trans3', name:'Beyond',           icon:'✨', desc:'Transcend 3 times',     check: g => g.transcendences >= 3 },
+];
+
+// ── PRESTIGE LAYERS ───────────────────────────────────────────
+const PRESTIGES = [
+  {
+    id:'prune', name:'Prune', icon:'✂️', cls:'prune',
+    desc:'Reset Sap & generators. Earn a permanent Sap multiplier based on your total Sap.',
+    currency:'sap', req: g => g.sap >= 1000,
+    rewardDesc: g => {
+      const gain = calcPruningGain(g);
+      return `+${fmt(gain*100-100)}% Sap multiplier (current total: ×${fmt(g.pruningMult)})`;
+    },
+    resets:['sap','gens_sap','upgrades_sap'],
+    gain: g => calcPruningGain(g),
+    apply: (g, gain) => { g.pruningMult *= gain; g.prunings++; },
+    unlockHint:'Reach 1,000 Sap to unlock Pruning',
+  },
+  {
+    id:'grove', name:'Grove Age', icon:'🌿', cls:'grove',
+    desc:'Reset Sap, Roots & their generators. Earn a permanent Root multiplier.',
+    currency:'roots', req: g => g.roots >= 500 && g.prunings >= 3,
+    rewardDesc: g => {
+      const gain = calcGroveGain(g);
+      return `+${fmt(gain*100-100)}% Root multiplier (current: ×${fmt(g.groveBonus)})`;
+    },
+    resets:['sap','roots','gens_sap','gens_roots','upgrades_sap','upgrades_roots'],
+    gain: g => calcGroveGain(g),
+    apply: (g, gain) => { g.groveBonus *= gain; g.groveAge++; },
+    unlockHint:'Reach 500 Roots and 3 Prunings to unlock Grove Age',
+  },
+  {
+    id:'bloom', name:'Bloom', icon:'🌸', cls:'bloom',
+    desc:'Reset everything below. Earn a permanent Sunlight multiplier.',
+    currency:'sunlight', req: g => g.sunlight >= 200 && g.groveAge >= 2,
+    rewardDesc: g => {
+      const gain = calcBloomGain(g);
+      return `+${fmt(gain*100-100)}% Sunlight multiplier (current: ×${fmt(g.bloomBonus)})`;
+    },
+    resets:['sap','roots','sunlight','gens_sap','gens_roots','gens_sunlight','upgrades_sap','upgrades_roots','upgrades_sunlight'],
+    gain: g => calcBloomGain(g),
+    apply: (g, gain) => { g.bloomBonus *= gain; g.blooms++; },
+    unlockHint:'Reach 200 Sunlight and 2 Grove Ages to unlock Blooming',
+  },
+  {
+    id:'spore', name:'Spore Cycle', icon:'🍄', cls:'spore',
+    desc:'Reset everything except Essence. Earn a permanent Spore multiplier.',
+    currency:'spores', req: g => g.spores >= 100 && g.blooms >= 2,
+    rewardDesc: g => {
+      const gain = calcSporeGain(g);
+      return `+${fmt(gain*100-100)}% Spore multiplier (current: ×${fmt(g.sporeBonus)})`;
+    },
+    resets:['sap','roots','sunlight','spores','gens_sap','gens_roots','gens_sunlight','gens_spores',
+            'upgrades_sap','upgrades_roots','upgrades_sunlight','upgrades_spores'],
+    gain: g => calcSporeGain(g),
+    apply: (g, gain) => { g.sporeBonus *= gain; g.sporeCycles++; },
+    unlockHint:'Reach 100 Spores and 2 Blooms to unlock Spore Cycles',
+  },
+  {
+    id:'trans', name:'Transcend', icon:'🌌', cls:'trans',
+    desc:'Reset EVERYTHING. Earn Essence and a permanent universal multiplier.',
+    currency:'essence', req: g => g.essence >= 50 && g.sporeCycles >= 2,
+    rewardDesc: g => {
+      const gain = calcEssGain(g);
+      return `+${fmt(gain*100-100)}% universal multiplier (current: ×${fmt(g.essenceBonus)})`;
+    },
+    resets:['all'],
+    gain: g => calcEssGain(g),
+    apply: (g, gain) => { g.essenceBonus *= gain; g.transcendences++; },
+    unlockHint:'Reach 50 Essence and 2 Spore Cycles to unlock Transcendence',
+  },
+];
+
+// ── PRESTIGE GAIN FORMULAS ────────────────────────────────────
+function calcPruningGain(g) {
+  // Based on total sap earned this run
+  const base = Math.max(1, Math.log10(Math.max(g.totalSap, 10)) - 2);
+  return 1 + base * 0.5 * (1 + (g.research['r_prune1'] ? 0.5 : 0));
+}
+function calcGroveGain(g) {
+  return 1 + Math.max(0, Math.log10(Math.max(g.totalRoots, 10)) - 1) * 0.6;
+}
+function calcBloomGain(g) {
+  return 1 + Math.max(0, Math.log10(Math.max(g.totalSunlight, 10)) - 1) * 0.7;
+}
+function calcSporeGain(g) {
+  return 1 + Math.max(0, Math.log10(Math.max(g.totalSpores, 10))) * 0.8;
+}
+function calcEssGain(g) {
+  return 1 + Math.max(0, Math.log10(Math.max(g.totalEssence, 5))) * 1.0;
+}
+
+// ── DERIVED STATS ─────────────────────────────────────────────
+function getClickPower(g) {
+  let cp = 1;
+  // upgrade multipliers
+  for (const u of UPGRADES) {
+    if (!g.upgrades[u.id]) continue;
+    if (u.effect === 'clickMult') cp *= u.val;
+  }
+  // research
+  for (const r of RESEARCH) {
+    if (!g.research[r.id]) continue;
+    if (r.effect === 'clickMult') cp *= r.val;
+  }
+  cp *= g.pruningMult * g.groveBonus * g.bloomBonus * g.sporeBonus * g.essenceBonus;
+  return cp;
+}
+
+function getGenMult(g, gen) {
+  let m = 1;
+  for (const u of UPGRADES) {
+    if (!g.upgrades[u.id]) continue;
+    if (u.effect === 'genMult' && u.gen === gen.id) m *= u.val;
+    if (u.effect === 'allGenMult' && u.curFilter === gen.currency) m *= u.val;
+  }
+  for (const r of RESEARCH) {
+    if (!g.research[r.id]) continue;
+    if (r.effect === 'genMult' && r.gen === gen.id) m *= r.val;
+    if (r.effect === 'allGenMult' && r.curFilter === gen.currency) m *= r.val;
+    if (r.effect === 'globalMult') m *= r.val;
+  }
+  // prestige bonuses per currency
+  const presBonus = {
+    sap: g.pruningMult, roots: g.groveBonus,
+    sunlight: g.bloomBonus, spores: g.sporeBonus, essence: g.essenceBonus
+  };
+  m *= (presBonus[gen.currency] || 1);
+  // universal essence bonus applies to all non-essence currencies (essence already included above)
+  if (gen.currency !== 'essence') m *= g.essenceBonus;
+  return m;
+}
+
+function getProduction(g) {
+  const prod = { sap:0, roots:0, sunlight:0, spores:0, essence:0 };
+  for (const gen of GENS) {
+    const cnt = g.gens[gen.id] || 0;
+    if (cnt <= 0) continue;
+    if (!g.unlocked[gen.currency]) continue;
+    prod[gen.currency] += gen.base * cnt * getGenMult(g, gen);
+  }
+  // synergy research effects
+  if (g.research['r_cross1']) prod.sap += prod.roots * 0.1;
+  if (g.research['r_cross2']) prod.sap += prod.sunlight * 0.05;
+  if (g.research['r_cross3']) {
+    const essBoost = prod.essence * 0.1;
+    prod.sap      += essBoost;
+    prod.roots    += essBoost;
+    prod.sunlight += essBoost;
+    prod.spores   += essBoost;
+  }
+  // auto-tap research
+  if (g.research['r_auto1']) prod.sap += 1 * g.pruningMult * g.essenceBonus;
+  return prod;
+}
+
+function getGenCost(gen, owned) {
+  return Math.ceil(gen.cost * Math.pow(gen.costMult, owned));
+}
+
+// ── UNLOCK LOGIC ──────────────────────────────────────────────
+function checkUnlocks(g) {
+  if (g.prunings >= 1 && !g.unlocked.roots) {
+    g.unlocked.roots = true;
+    addLog('🌾 Roots unlocked! A new currency emerges from below.');
+    notify('Roots Unlocked! 🌾', 'prestige');
+  }
+  if (g.groveAge >= 1 && !g.unlocked.sunlight) {
+    g.unlocked.sunlight = true;
+    addLog('☀️ Sunlight unlocked! The canopy reaches for the sky.');
+    notify('Sunlight Unlocked! ☀️', 'prestige');
+  }
+  if (g.blooms >= 1 && !g.unlocked.spores) {
+    g.unlocked.spores = true;
+    addLog('🍄 Spores unlocked! The grove breathes life into the world.');
+    notify('Spores Unlocked! 🍄', 'prestige');
+  }
+  if (g.sporeCycles >= 1 && !g.unlocked.essence) {
+    g.unlocked.essence = true;
+    addLog('🌌 Essence unlocked! You have touched the infinite.');
+    notify('Essence Unlocked! 🌌', 'prestige');
+  }
+}
+
+// ── PRESTIGE RESET ────────────────────────────────────────────
+function doPrestige(pid) {
+  const p = PRESTIGES.find(x => x.id === pid);
+  if (!p || !p.req(G)) return;
+  const gain = p.gain(G);
+  p.apply(G, gain);
+
+  const resets = p.resets.includes('all')
+    ? ['sap','roots','sunlight','spores','essence',
+       'gens_sap','gens_roots','gens_sunlight','gens_spores','gens_essence',
+       'upgrades_sap','upgrades_roots','upgrades_sunlight','upgrades_spores','upgrades_essence']
+    : p.resets;
+
+  for (const r of resets) {
+    if (r === 'sap') { G.sap = 0; G.totalSap = 0; }
+    if (r === 'roots') { G.roots = 0; G.totalRoots = 0; }
+    if (r === 'sunlight') { G.sunlight = 0; G.totalSunlight = 0; }
+    if (r === 'spores') { G.spores = 0; G.totalSpores = 0; }
+    if (r === 'essence') { G.essence = 0; G.totalEssence = 0; }
+    if (r.startsWith('gens_')) {
+      const cur = r.replace('gens_','');
+      for (const gen of GENS) if (gen.currency === cur) delete G.gens[gen.id];
+    }
+    if (r.startsWith('upgrades_')) {
+      const cur = r.replace('upgrades_','');
+      for (const u of UPGRADES) if (u.cur === cur) delete G.upgrades[u.id];
+    }
+  }
+  checkUnlocks(G);
+  addLog(`${p.icon} ${p.name} performed! (×${fmt(gain)} bonus)`);
+  notify(`${p.icon} ${p.name} Complete! ×${fmt(gain)} boost earned`, 'prestige');
+  closeModal('modalPrestige');
+  renderAll();
+}
+
+// ── BUY FUNCTIONS ─────────────────────────────────────────────
+function buyGen(id, bulk) {
+  playClick();
+  const gen = GENS.find(x => x.id === id);
+  if (!gen) return;
+  const owned = G.gens[gen.id] || 0;
+  const cost = getGenCost(gen, owned);
+  const cur = G[gen.currency];
+  if (cur < cost) return;
+  G[gen.currency] -= cost;
+  G.gens[gen.id] = owned + 1;
+  updateTree();
+  renderGenerators();
+  renderCurrencyStrip();
+}
+
+function buyUpgrade(id) {
+  playClick();
+  const u = UPGRADES.find(x => x.id === id);
+  if (!u || G.upgrades[u.id]) return;
+  if (G[u.cur] < u.cost) return;
+  G[u.cur] -= u.cost;
+  G.upgrades[u.id] = true;
+  addLog(`✨ Unlocked: ${u.name}`);
+  renderUpgrades();
+  renderCurrencyStrip();
+}
+
+function buyResearch(id) {
+  playClick();
+  const r = RESEARCH.find(x => x.id === id);
+  if (!r || G.research[r.id]) return;
+  if (G[r.cur] < r.cost) return;
+  G[r.cur] -= r.cost;
+  G.research[r.id] = true;
+  addLog(`🔬 Researched: ${r.name}`);
+  renderResearch();
+  renderCurrencyStrip();
+}
+
+// ── CLICK HANDLER ─────────────────────────────────────────────
+function handleMainClick(e) {
+  const cp = getClickPower(G);
+  G.sap += cp;
+  G.totalSap += cp;
+  G.totalClicks++;
+  // float text
+  const el = document.createElement('div');
+  el.className = 'float-text';
+  el.innerText = '+' + fmt(cp);
+  el.style.left = (e.clientX - 20) + 'px';
+  el.style.top  = (e.clientY - 10) + 'px';
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1200);
+  renderCurrencyStrip();
+  checkMilestones();
+}
+
+// Attach via pointerdown so it fires once for both mouse and touch, no double-fire
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('mainBtn');
+  if (btn) {
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      playClick();
+      handleMainClick(e);
+    });
+  }
+});
+
+// ── GAME LOOP ─────────────────────────────────────────────────
+function gameTick() {
+  const now = Date.now();
+  const dt = Math.min((now - lastTick) / 1000, 5); // cap at 5s to prevent huge offline jumps displayed
+  lastTick = now;
+  G.playTime += dt;
+
+  const prod = getProduction(G);
+  for (const [cur, rate] of Object.entries(prod)) {
+    if (rate <= 0) continue;
+    const gained = rate * dt;
+    G[cur] = (G[cur] || 0) + gained;
+    const totalKey = 'total' + cur.charAt(0).toUpperCase() + cur.slice(1);
+    G[totalKey] = (G[totalKey] || 0) + gained;
+  }
+  checkMilestones();
+  checkUnlocks(G);
+  updateTreeStage();
+  renderCurrencyStrip();
+  renderGenerators();     // update affordability
+  renderStats();
+}
+
+// ── TREE STAGE ────────────────────────────────────────────────
+function updateTreeStage() {
+  const stage = Math.min(10,
+    (G.prunings >= 1 ? 1 : 0) +
+    (G.prunings >= 2 ? 1 : 0) +
+    (G.groveAge  >= 1 ? 1 : 0) +
+    (G.groveAge  >= 2 ? 2 : 0) +
+    (G.blooms    >= 1 ? 1 : 0) +
+    (G.blooms    >= 2 ? 1 : 0) +
+    (G.sporeCycles >= 1 ? 1 : 0) +
+    (G.sporeCycles >= 2 ? 1 : 0) +
+    (G.transcendences >= 1 ? 2 : 0)
+  );
+  if (stage !== G.treeStage) { G.treeStage = stage; drawTree(); }
+}
+
+// ── TREE STAGE NAMES ──────────────────────────────────────────
+const STAGE_NAMES = [
+  'Seedling','Sapling','Young Tree','Growing Tree','Mature Tree',
+  'Ancient Grove','Sunlit Grove','Spore Grove','Ethereal Grove','Transcendent','World Tree'
+];
+
+function drawTree() {
+  const stage = G.treeStage;
+  const svg = document.getElementById('treeSVG');
+  if (!svg) return;
+
+  // Update stage badge
+  const badge = document.getElementById('treeStageBadge');
+  if (badge) badge.textContent = STAGE_NAMES[stage] || 'World Tree';
+
+  // ── Palette ──────────────────────────────────────────────────
+  // Leaf colors evolve as currencies unlock
+  const baseLeaves = ['#1e6e1e','#2d9c2d','#3ab83a','#47cc47'];
+  const sunLeaves  = ['#c8920a','#e0b020','#f0d040'];
+  const sporeLeaves= ['#7020b8','#9840e0','#c060ff'];
+  const essLeaves  = ['#086898','#10a0cc','#28dcf4'];
+
+  let leafPalette = [...baseLeaves];
+  if (G.unlocked.sunlight) leafPalette = [...leafPalette, ...sunLeaves];
+  if (G.unlocked.spores)   leafPalette = [...leafPalette, ...sporeLeaves];
+  if (G.unlocked.essence)  leafPalette = [...leafPalette, ...essLeaves];
+  const lc  = i => leafPalette[((i % leafPalette.length) + leafPalette.length) % leafPalette.length];
+  const lc2 = i => leafPalette[((i+2) % leafPalette.length + leafPalette.length) % leafPalette.length];
+
+  // Aura color
+  let auraCol = '#3ab83a', auraOpacity = 0;
+  if (G.transcendences > 0) { auraCol = '#28dcf4'; auraOpacity = 0.25; }
+  else if (G.sporeCycles > 0) { auraCol = '#c060ff'; auraOpacity = 0.2; }
+  else if (G.blooms > 0)      { auraCol = '#f0d040'; auraOpacity = 0.18; }
+  else if (G.groveAge > 0)    { auraCol = '#c8a030'; auraOpacity = 0.15; }
+  else if (G.prunings > 0)    { auraCol = '#3ab83a'; auraOpacity = 0.12; }
+
+  // ── Geometry ─────────────────────────────────────────────────
+  const cx = 110; // center x (canvas is 220 wide)
+  const groundY = 195;
+  const trunkW  = 10 + Math.floor(stage * 1.5);
+  const trunkH  = 48 + stage * 9;
+  const trunkX  = cx - trunkW / 2;
+  const trunkTop = groundY - trunkH;
+  const halfW   = trunkW / 2;
+
+  // Branch definitions: [startY-offset-from-trunkTop, endDX, endDY, strokeW, curvature]
+  // All positions relative to (cx, trunkTop)
+  const branchDefs = [
+    { yo:12, dx:-42, dy:-22, sw:3.5, curve:-8 },   // lower left
+    { yo:12, dx: 42, dy:-22, sw:3.5, curve: 8 },   // lower right
+    { yo:2,  dx:-54, dy:-36, sw:2.8, curve:-10 },  // mid left
+    { yo:2,  dx: 54, dy:-36, sw:2.8, curve: 10 },  // mid right
+    { yo:-8, dx:-40, dy:-52, sw:2.2, curve:-6 },   // upper left
+    { yo:-8, dx: 40, dy:-52, sw:2.2, curve: 6 },   // upper right
+    { yo:-18,dx:-22, dy:-64, sw:1.8, curve:-4 },   // top left
+    { yo:-18,dx: 22, dy:-64, sw:1.8, curve: 4 },   // top right
+    { yo:14, dx:-28, dy:-8,  sw:2.0, curve:-12 },  // drooping left
+    { yo:14, dx: 28, dy:-8,  sw:2.0, curve: 12 },  // drooping right
+  ];
+  const branchCount = Math.min(branchDefs.length, 2 + Math.floor(stage * 1.0));
+
+  // Leaf clusters: [dx from cx, dy from trunkTop, r, opacityFactor, colorShift]
+  const leafDefs = [
+    { dx:0,   dy:-2,   r:28, op:0.92, cs:0  },  // base crown
+    { dx:0,   dy:-20,  r:22, op:0.88, cs:1  },  // upper crown
+    { dx:-44, dy:-20,  r:18, op:0.82, cs:2  },  // lower-left tip
+    { dx: 44, dy:-20,  r:18, op:0.82, cs:3  },  // lower-right tip
+    { dx:-58, dy:-36,  r:16, op:0.78, cs:0  },  // mid-left tip
+    { dx: 58, dy:-36,  r:16, op:0.78, cs:1  },  // mid-right tip
+    { dx:-44, dy:-54,  r:15, op:0.76, cs:2  },  // upper-left tip
+    { dx: 44, dy:-54,  r:15, op:0.76, cs:3  },  // upper-right tip
+    { dx:0,   dy:-50,  r:20, op:0.86, cs:0  },  // top crown
+    { dx:-20, dy:-66,  r:13, op:0.74, cs:1  },  // top-left
+    { dx: 20, dy:-66,  r:13, op:0.74, cs:2  },  // top-right
+    { dx:0,   dy:-76,  r:16, op:0.82, cs:3  },  // crown tip
+    { dx:-32, dy:-46,  r:12, op:0.70, cs:0  },  // sub left
+    { dx: 32, dy:-46,  r:12, op:0.70, cs:1  },  // sub right
+  ];
+  const leafCount = Math.min(leafDefs.length, 2 + Math.floor(stage * 1.3));
+
+  // ── SVG Build ─────────────────────────────────────────────────
+  let out = `
+<defs>
+  <!-- Trunk gradient -->
+  <linearGradient id="trunkG" x1="0%" y1="0%" x2="100%" y2="0%">
+    <stop offset="0%"   stop-color="#2a1308"/>
+    <stop offset="30%"  stop-color="#5c3218"/>
+    <stop offset="65%"  stop-color="#6e3f20"/>
+    <stop offset="100%" stop-color="#2a1308"/>
+  </linearGradient>
+  <!-- Ground gradient -->
+  <radialGradient id="groundG" cx="50%" cy="50%" r="60%">
+    <stop offset="0%"   stop-color="#1a3010" stop-opacity="0.75"/>
+    <stop offset="100%" stop-color="#0a0f0a" stop-opacity="0"/>
+  </radialGradient>
+  <!-- Leaf gradients -->
+  <radialGradient id="leafG0" cx="40%" cy="35%" r="65%">
+    <stop offset="0%"   stop-color="${lc(0)}" stop-opacity="1"/>
+    <stop offset="100%" stop-color="${lc(1)}" stop-opacity="0.85"/>
+  </radialGradient>
+  <radialGradient id="leafG1" cx="40%" cy="35%" r="65%">
+    <stop offset="0%"   stop-color="${lc(2)}" stop-opacity="1"/>
+    <stop offset="100%" stop-color="${lc(3)}" stop-opacity="0.85"/>
+  </radialGradient>
+  <!-- Glow filter -->
+  <filter id="leafGlow" x="-30%" y="-30%" width="160%" height="160%">
+    <feGaussianBlur stdDeviation="3" result="blur"/>
+    <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter>
+  <filter id="trunkGlow" x="-20%" y="-20%" width="140%" height="140%">
+    <feGaussianBlur stdDeviation="2" result="blur"/>
+    <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter>
+  <!-- Aura filter -->
+  <filter id="auraBlur">
+    <feGaussianBlur stdDeviation="8"/>
+  </filter>
+  <!-- Clip so nothing exceeds canvas -->
+  <clipPath id="canvasClip">
+    <rect x="0" y="0" width="220" height="220"/>
+  </clipPath>
+</defs>
+
+<g clip-path="url(#canvasClip)">`;
+
+  // ── Aura glow behind everything ───────────────────────────────
+  if (auraOpacity > 0) {
+    out += `
+  <g class="tree-aura">
+    <ellipse cx="${cx}" cy="${trunkTop + 10}" rx="70" ry="65" fill="${auraCol}" opacity="${auraOpacity}" filter="url(#auraBlur)"/>
+  </g>`;
+  }
+
+  // ── Ground ───────────────────────────────────────────────────
+  out += `
+  <ellipse cx="${cx}" cy="${groundY}" rx="66" ry="10" fill="url(#groundG)"/>`;
+
+  // Ground grass tufts (stage 2+)
+  if (stage >= 2) {
+    const tufts = [
+      [cx-50,groundY-2], [cx-38,groundY-4], [cx+38,groundY-4], [cx+50,groundY-2],
+      [cx-20,groundY-5], [cx+20,groundY-5],
+    ].slice(0, 2 + stage);
+    for (const [tx,ty] of tufts) {
+      out += `
+  <path d="M${tx},${ty} Q${tx-3},${ty-7} ${tx-5},${ty-3}" stroke="#1e5c0e" stroke-width="1.2" fill="none" opacity="0.7"/>
+  <path d="M${tx},${ty} Q${tx+1},${ty-8} ${tx},${ty-3}" stroke="#227010" stroke-width="1.2" fill="none" opacity="0.8"/>
+  <path d="M${tx},${ty} Q${tx+3},${ty-7} ${tx+5},${ty-3}" stroke="#1e5c0e" stroke-width="1.2" fill="none" opacity="0.7"/>`;
+    }
+  }
+
+  // ── Roots ────────────────────────────────────────────────────
+  const rootColor = G.unlocked.roots ? '#8b5e2a' : '#4a2e14';
+  const rootGlow  = G.unlocked.roots ? ' filter="url(#trunkGlow)"' : '';
+  // Always show basic roots
+  out += `
+  <path d="M${trunkX+3},${groundY} C${trunkX-8},${groundY+5} ${trunkX-20},${groundY+4} ${trunkX-32},${groundY+1}" 
+        stroke="${rootColor}" stroke-width="${2.5 + (G.unlocked.roots?1:0)}" fill="none" stroke-linecap="round"${rootGlow}/>
+  <path d="M${trunkX+trunkW-3},${groundY} C${trunkX+trunkW+8},${groundY+5} ${trunkX+trunkW+20},${groundY+4} ${trunkX+trunkW+32},${groundY+1}" 
+        stroke="${rootColor}" stroke-width="${2.5 + (G.unlocked.roots?1:0)}" fill="none" stroke-linecap="round"${rootGlow}/>`;
+
+  if (stage >= 2) {
+    out += `
+  <path d="M${cx},${groundY} C${cx-16},${groundY+8} ${cx-36},${groundY+7} ${cx-52},${groundY+3}" 
+        stroke="${rootColor}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.8"/>
+  <path d="M${cx},${groundY} C${cx+16},${groundY+8} ${cx+36},${groundY+7} ${cx+52},${groundY+3}" 
+        stroke="${rootColor}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.8"/>`;
+  }
+  if (stage >= 5) {
+    out += `
+  <path d="M${trunkX+4},${groundY} C${trunkX-2},${groundY+12} ${trunkX-18},${groundY+14} ${trunkX-28},${groundY+8}" 
+        stroke="#6b4820" stroke-width="1.5" fill="none" stroke-linecap="round" opacity="0.6"/>
+  <path d="M${trunkX+trunkW-4},${groundY} C${trunkX+trunkW+2},${groundY+12} ${trunkX+trunkW+18},${groundY+14} ${trunkX+trunkW+28},${groundY+8}" 
+        stroke="#6b4820" stroke-width="1.5" fill="none" stroke-linecap="round" opacity="0.6"/>`;
+  }
+
+  // ── Trunk ────────────────────────────────────────────────────
+  // Tapered trunk using a bezier for organic shape
+  const lx1 = trunkX - 3, lx2 = trunkX + 1;
+  const rx1 = trunkX + trunkW + 3, rx2 = trunkX + trunkW - 1;
+  out += `
+  <path d="M${trunkX},${groundY} 
+           C${lx1},${groundY - trunkH*0.3} ${lx2},${trunkTop + trunkH*0.4} ${cx - halfW*0.5},${trunkTop}
+           C${cx},${trunkTop - 4} ${cx + halfW*0.5},${trunkTop} ${rx2},${trunkTop}
+           C${rx1},${trunkTop + trunkH*0.4} ${rx1},${groundY - trunkH*0.3} ${trunkX + trunkW},${groundY} Z"
+        fill="url(#trunkG)" filter="url(#trunkGlow)"/>`;
+
+  // Bark texture — organic wavy lines
+  const barkLines = Math.min(6, 1 + stage);
+  for (let i = 0; i < barkLines; i++) {
+    const y = trunkTop + 10 + i * (trunkH * 0.16);
+    const frac = (y - trunkTop) / trunkH;
+    const wid = halfW * (0.55 + frac * 0.4);
+    const w1 = (i % 3 === 0) ? 2.5 : (i % 3 === 1) ? -2 : 1;
+    out += `<path d="M${cx - wid + 3},${y} Q${cx + w1},${y + 3.5} ${cx + wid - 3},${y}" stroke="#1e0e06" stroke-width="1.2" fill="none" opacity="0.45"/>`;
+  }
+
+  // Knot holes (stage 3+)
+  if (stage >= 3) {
+    const knotY = trunkTop + trunkH * 0.55;
+    out += `<ellipse cx="${cx - 2}" cy="${knotY}" rx="3" ry="2.5" fill="#120808" opacity="0.7"/>
+    <ellipse cx="${cx - 2}" cy="${knotY}" rx="2" ry="1.5" fill="#0a0404" opacity="0.9"/>`;
+  }
+  if (stage >= 7) {
+    const knotY2 = trunkTop + trunkH * 0.3;
+    out += `<ellipse cx="${cx + 3}" cy="${knotY2}" rx="2.5" ry="2" fill="#120808" opacity="0.6"/>`;
+  }
+
+  // ── Sway group wraps branches + leaves ───────────────────────
+  out += `<g id="treeSway">`;
+
+  // ── Branches ─────────────────────────────────────────────────
+  for (let i = 0; i < branchCount; i++) {
+    const b = branchDefs[i];
+    const bx1 = cx, by1 = trunkTop + b.yo;
+    const bx2 = cx + b.dx, by2 = trunkTop + b.yo + b.dy;
+    const midX = (bx1 + bx2) / 2 + b.curve;
+    const midY = (by1 + by2) / 2 - 8;
+    const darker = i >= 6 ? 'opacity="0.75"' : '';
+    out += `
+  <path d="M${bx1},${by1} Q${midX},${midY} ${bx2},${by2}" 
+        stroke="#4a2e14" stroke-width="${b.sw}" fill="none" stroke-linecap="round" ${darker}/>`;
+    // Sub-twigs on visible branches (stage 4+)
+    if (stage >= 4 && i < 6) {
+      const tx = (bx1 + bx2 * 2) / 3, ty = (by1 + by2 * 2) / 3;
+      const sign = b.dx < 0 ? -1 : 1;
+      out += `
+  <path d="M${tx},${ty} L${tx + sign*12},${ty - 10}" stroke="#3a2010" stroke-width="1.2" fill="none" stroke-linecap="round" opacity="0.7"/>`;
+    }
+  }
+
+  // ── Leaf layer (inner sway) ───────────────────────────────────
+  out += `<g id="leafLayer">`;
+
+  const leafsToDraw = leafDefs.slice(0, Math.ceil(leafCount));
+  // Draw back to front (smallest y = highest up = drawn first)
+  const sorted = [...leafsToDraw].sort((a,b) => a.dy - b.dy);
+
+  for (const [idx, leaf] of sorted.entries()) {
+    const i = leafDefs.indexOf(leaf);
+    const lx = cx + leaf.dx;
+    const ly = trunkTop + leaf.dy;
+    const r  = leaf.r;
+    const op = leaf.op;
+    const cs = leaf.cs;
+    const grad = idx % 2 === 0 ? 'url(#leafG0)' : 'url(#leafG1)';
+
+    // Each cluster = organic blob from 4 overlapping ellipses
+    out += `
+    <ellipse cx="${lx - r*0.22}" cy="${ly + r*0.14}" rx="${r*0.72}" ry="${r*0.65}" fill="${lc(i+cs)}" opacity="${(op*0.72).toFixed(2)}"/>
+    <ellipse cx="${lx + r*0.18}" cy="${ly + r*0.10}" rx="${r*0.78}" ry="${r*0.72}" fill="${lc2(i+cs)}" opacity="${(op*0.78).toFixed(2)}"/>
+    <ellipse cx="${lx}"          cy="${ly}"           rx="${r}"     ry="${r*0.92}" fill="${grad}" opacity="${op.toFixed(2)}"/>
+    <ellipse cx="${lx + r*0.08}" cy="${ly - r*0.28}"  rx="${r*0.58}" ry="${r*0.52}" fill="${lc(i+cs+1)}" opacity="${(op*0.68).toFixed(2)}"/>`;
+
+    // Highlight sheen (high stage)
+    if (stage >= 4 && r > 14) {
+      out += `<ellipse cx="${lx - r*0.3}" cy="${ly - r*0.3}" rx="${r*0.22}" ry="${r*0.16}" fill="white" opacity="0.08"/>`;
+    }
+  }
+
+  // ── Seasonal effects ──────────────────────────────────────────
+  // Sunlight: golden shimmer dots
+  if (G.unlocked.sunlight && stage >= 4) {
+    const sunDots = [[cx-20,trunkTop-40],[cx+28,trunkTop-52],[cx-38,trunkTop-28],[cx+12,trunkTop-70],[cx,trunkTop-58]].slice(0,stage-2);
+    for (const [sx,sy] of sunDots) {
+      out += `<circle cx="${sx}" cy="${sy}" r="2.5" fill="#f0d040" opacity="0.55"/>
+      <circle cx="${sx}" cy="${sy}" r="4.5" fill="#f0d040" opacity="0.15" filter="url(#auraBlur)"/>`;
+    }
+  }
+
+  // Spores: purple motes
+  if (G.unlocked.spores && stage >= 6) {
+    const sporeDots = [[cx-14,trunkTop-46],[cx+22,trunkTop-38],[cx+4,trunkTop-68],[cx-30,trunkTop-56]].slice(0,stage-4);
+    for (const [sx,sy] of sporeDots) {
+      out += `<circle cx="${sx}" cy="${sy}" r="2" fill="#c060ff" opacity="0.6"/>
+      <circle cx="${sx}" cy="${sy}" r="4" fill="#c060ff" opacity="0.18" filter="url(#auraBlur)"/>`;
+    }
+  }
+
+  // Essence: cyan sparkles
+  if (G.unlocked.essence && stage >= 8) {
+    const essDots = [[cx,trunkTop-78],[cx-22,trunkTop-62],[cx+22,trunkTop-66]].slice(0,stage-6);
+    for (const [sx,sy] of essDots) {
+      out += `
+      <path d="M${sx},${sy-5} L${sx+1.5},${sy-1.5} L${sx+5},${sy} L${sx+1.5},${sy+1.5} L${sx},${sy+5} L${sx-1.5},${sy+1.5} L${sx-5},${sy} L${sx-1.5},${sy-1.5} Z" 
+            fill="#28dcf4" opacity="0.7"/>`;
+    }
+  }
+
+  out += `</g>`; // end leafLayer
+  out += `</g>`; // end treeSway
+
+  // ── Animated particles (floating upward) ─────────────────────
+  const particleCount = Math.min(8, 1 + stage);
+  const particleColors = G.unlocked.essence ? ['#28dcf4','#a8e063','#f0d040','#c060ff'] :
+                         G.unlocked.spores  ? ['#a8e063','#f0d040','#c060ff'] :
+                         G.unlocked.sunlight? ['#a8e063','#f0d040'] : ['#a8e063'];
+
+  for (let p = 0; p < particleCount; p++) {
+    const px = cx - 40 + (p * 12) % 80;
+    const pStartY = trunkTop + 10 + (p * 18) % 40;
+    const dur = 2.8 + (p * 0.4) % 2.4;
+    const delay = (p * 0.45) % 3.2;
+    const drift = (p % 2 === 0 ? 1 : -1) * (6 + p * 3 % 12);
+    const pc = particleColors[p % particleColors.length];
+    const pr = 1.5 + (p % 3) * 0.5;
+    out += `
+  <circle cx="${px}" cy="${pStartY}" r="${pr}" fill="${pc}" 
+    style="--dur:${dur.toFixed(1)}s;--delay:${delay.toFixed(1)}s;--drift:${drift}px" 
+    class="tree-particle"/>`;
+  }
+
+  // ── Sap drip (early stage flavor) ────────────────────────────
+  if (stage <= 3) {
+    const dripX = trunkX + trunkW * 0.6;
+    const dripStartY = trunkTop + trunkH * 0.5;
+    out += `<circle cx="${dripX}" cy="${dripStartY}" r="2" fill="#a8e063" opacity="0.7">
+      <animate attributeName="cy" from="${dripStartY}" to="${groundY - 4}" dur="2.2s" repeatCount="indefinite" begin="0.5s"/>
+      <animate attributeName="opacity" values="0;0.8;0.8;0" dur="2.2s" repeatCount="indefinite" begin="0.5s"/>
+      <animate attributeName="r" values="2.5;2;1.5;1" dur="2.2s" repeatCount="indefinite" begin="0.5s"/>
+    </circle>`;
+  }
+
+  out += `</g>`; // end clip group
+
+  svg.innerHTML = out;
+}
+
+// ── RENDER FUNCTIONS ──────────────────────────────────────────
+function renderCurrencyStrip() {
+  const strip = document.getElementById('currencyStrip');
+  if (!strip) return;
+  const prod = getProduction(G);
+  const currencies = [
+    { key:'sap',      label:'Sap',      color:'var(--sap)',     show: true },
+    { key:'roots',    label:'Roots',    color:'var(--roots)',   show: G.unlocked.roots },
+    { key:'sunlight', label:'Light',    color:'var(--sun)',     show: G.unlocked.sunlight },
+    { key:'spores',   label:'Spores',   color:'var(--spore)',   show: G.unlocked.spores },
+    { key:'essence',  label:'Essence',  color:'var(--essence)', show: G.unlocked.essence },
+  ];
+  strip.innerHTML = currencies.filter(c => c.show).map(c => `
+    <div class="currency-chip">
+      <div class="dot" style="background:${c.color}"></div>
+      <div>
+        <div class="val" style="color:${c.color}">${fmt(G[c.key])}</div>
+        <div class="ps">${c.label} · +${fmtRate(prod[c.key])}/s</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderStats() {
+  const el = document.getElementById('treeStats');
+  if (!el) return;
+  const prod = getProduction(G);
+  el.innerHTML = `
+    <div class="stat-row"><span class="stat-label">Sap/sec</span><span class="stat-val c-sap">${fmtRate(prod.sap)}</span></div>
+    ${G.unlocked.roots    ? `<div class="stat-row"><span class="stat-label">Roots/sec</span><span class="stat-val c-roots">${fmtRate(prod.roots)}</span></div>` : ''}
+    ${G.unlocked.sunlight ? `<div class="stat-row"><span class="stat-label">Light/sec</span><span class="stat-val c-sun">${fmtRate(prod.sunlight)}</span></div>` : ''}
+    ${G.unlocked.spores   ? `<div class="stat-row"><span class="stat-label">Spores/sec</span><span class="stat-val c-spore">${fmtRate(prod.spores)}</span></div>` : ''}
+    ${G.unlocked.essence  ? `<div class="stat-row"><span class="stat-label">Essence/sec</span><span class="stat-val c-ess">${fmtRate(prod.essence)}</span></div>` : ''}
+    <div class="stat-row"><span class="stat-label">Prunings</span><span class="stat-val">${G.prunings}</span></div>
+    <div class="stat-row"><span class="stat-label">Play Time</span><span class="stat-val">${fmtTime(G.playTime)}</span></div>
+    <div class="stat-row"><span class="stat-label">Clicks</span><span class="stat-val">${fmt(G.totalClicks)}</span></div>
+  `;
+}
+
+function renderGenerators() {
+  _renderGenList('generatorList');
+  _renderGenList('generatorListMobile');
+}
+
+function _renderGenList(elId) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+
+  // Determine currently active generators based on unlocks
+  const visible = GENS.filter(gen => {
+    if (!G.unlocked[gen.currency]) return false;
+    const total = G['total' + gen.currency.charAt(0).toUpperCase() + gen.currency.slice(1)];
+    const threshold = gen['unlock' + gen.currency.charAt(0).toUpperCase() + gen.currency.slice(1)] || 0;
+    return total >= threshold || (G.gens[gen.id] || 0) > 0;
+  });
+
+  const prod = getProduction(G);
+  const curColors = { sap:'var(--sap)', roots:'var(--roots)', sunlight:'var(--sun)', spores:'var(--spore)', essence:'var(--essence)' };
+
+  // Build new HTML
+  const newHTML = visible.map(gen => {
+    const owned = G.gens[gen.id] || 0;
+    const cost  = getGenCost(gen, owned);
+    const cur   = G[gen.currency];
+    const canAfford = cur >= cost;
+    const perSec = gen.base * getGenMult(G, gen);
+    const col = curColors[gen.currency];
+    return `
+      <div class="gen-card ${canAfford ? 'affordable' : ''}" data-gen="${gen.id}" onclick="buyGen('${gen.id}')">
+        <div class="gen-header">
+          <span class="gen-name">${gen.icon} ${gen.name}</span>
+          <span class="gen-count" style="color:${col};background:none;border:1px solid ${col}">${owned}</span>
+        </div>
+        <div class="gen-desc">${gen.desc}</div>
+        <div class="gen-footer">
+          <span class="gen-prod">${fmtRate(perSec)}/s each</span>
+          <span class="gen-cost" style="color:${col}">${fmt(cost)} ${gen.currency.charAt(0).toUpperCase()+gen.currency.slice(1)}</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  // Only update DOM if content changed (prevents hover jitter)
+  if (el._lastHTML !== newHTML) {
+    el._lastHTML = newHTML;
+    el.innerHTML = newHTML;
+  }
+}
+
+function renderUpgrades() {
+  const el = document.getElementById('upgradesGrid');
+  if (!el) return;
+  const curColors = { sap:'var(--sap)', roots:'var(--roots)', sunlight:'var(--sun)', spores:'var(--spore)', essence:'var(--essence)' };
+
+  const newHTML = UPGRADES.map(u => {
+    if (!G.unlocked[u.cur]) return '';
+    const req = u.req || {};
+    for (const [k, v] of Object.entries(req)) {
+      if ((G[k] || 0) < v) return '';
+    }
+    const bought = !!G.upgrades[u.id];
+    const canAfford = G[u.cur] >= u.cost;
+    const col = curColors[u.cur];
+    return `
+      <div class="upg-card ${bought ? 'bought' : canAfford ? 'affordable' : ''}" onclick="${bought ? '' : `buyUpgrade('${u.id}')`}">
+        <div class="upg-icon">${u.icon}</div>
+        <div class="upg-name">${u.name}</div>
+        <div class="upg-desc">${u.desc}</div>
+        ${bought
+          ? `<div class="upg-bought-badge">✅ Purchased</div>`
+          : `<div class="upg-cost" style="color:${col}">${fmt(u.cost)} ${u.cur.charAt(0).toUpperCase()+u.cur.slice(1)}</div>`
+        }
+      </div>
+    `;
+  }).join('');
+
+  if (el._lastHTML !== newHTML) {
+    el._lastHTML = newHTML;
+    el.innerHTML = newHTML;
+  }
+
+  // Click power display
+  const cpEl = document.getElementById('clickPowerDisplay');
+  if (cpEl) cpEl.innerText = '+' + fmt(getClickPower(G)) + ' Sap / click';
+}
+
+function renderPrestige() {
+  const el = document.getElementById('prestigeContent');
+  if (!el) return;
+  el.innerHTML = PRESTIGES.map(p => {
+    const canDo  = p.req(G);
+    const gain   = p.gain(G);
+    const visible = p.id === 'prune' ||
+      (p.id === 'grove' && (G.prunings >= 2 || G.groveAge > 0)) ||
+      (p.id === 'bloom' && (G.groveAge >= 1 || G.blooms > 0)) ||
+      (p.id === 'spore' && (G.blooms >= 1 || G.sporeCycles > 0)) ||
+      (p.id === 'trans' && (G.sporeCycles >= 1 || G.transcendences > 0));
+    if (!visible) return `<div class="unlock-banner"><p>🔒 ${p.unlockHint}</p></div>`;
+    return `
+      <div class="prestige-box">
+        <h2>${p.icon} ${p.name}</h2>
+        <p>${p.desc}</p>
+        <div class="prestige-gain">
+          <div class="gain-row"><span>Reward</span><span class="gain-val" style="color:var(--sap)">${p.rewardDesc(G)}</span></div>
+          <div class="gain-row"><span>Times done</span><span class="gain-val">${
+            p.id==='prune' ? G.prunings :
+            p.id==='grove' ? G.groveAge :
+            p.id==='bloom' ? G.blooms :
+            p.id==='spore' ? G.sporeCycles : G.transcendences
+          }</span></div>
+        </div>
+        <button class="prestige-btn ${p.cls}" ${canDo ? '' : 'disabled'}
+          onclick="openPrestigeConfirm('${p.id}')">
+          ${p.icon} ${p.name}
+        </button>
+        ${!canDo ? `<div style="font-size:0.72rem;color:var(--text3);margin-top:8px">Requires: ${p.unlockHint.replace('to unlock '+p.name,'')}</div>` : ''}
+      </div>
+    `;
+  }).join('');
+}
+
+function openPrestigeConfirm(pid) {
+  const p = PRESTIGES.find(x => x.id === pid);
+  if (!p || !p.req(G)) return;
+  playClick();
+  const gain = p.gain(G);
+  document.getElementById('modalPrestigeBox').innerHTML = `
+    <h2>${p.icon} ${p.name}</h2>
+    <p>${p.desc}</p>
+    <p style="color:var(--sap);font-weight:600;margin-bottom:16px">You will earn: ${p.rewardDesc(G)}</p>
+    <div class="modal-actions">
+      <button onclick="closeModal('modalPrestige')">Cancel</button>
+      <button class="confirm" onclick="doPrestige('${pid}')">Confirm ${p.name}</button>
+    </div>
+  `;
+  openModal('modalPrestige');
+}
+
+function renderResearch() {
+  const el = document.getElementById('researchGrid');
+  if (!el) return;
+  el.innerHTML = RESEARCH.map(r => {
+    // Check req
+    const req = r.req || {};
+    let reqMet = true;
+    for (const [k, v] of Object.entries(req)) {
+      if ((G[k] || 0) < v) { reqMet = false; break; }
+    }
+    if (!reqMet) return '';
+    const bought = !!G.research[r.id];
+    const canAfford = G[r.cur] >= r.cost;
+    return `
+      <div class="res-card ${bought ? 'bought' : canAfford ? 'affordable' : ''}" onclick="${bought ? '' : `buyResearch('${r.id}')`}">
+        <div class="res-icon">${r.icon}</div>
+        <div class="res-name">${r.name}</div>
+        <div class="res-desc">${r.desc}</div>
+        ${bought
+          ? `<div style="font-size:0.7rem;color:var(--text3)">✅ Researched</div>`
+          : `<div class="res-cost">${fmt(r.cost)} Roots</div>`
+        }
+      </div>
+    `;
+  }).join('');
+}
+
+function renderSynergies() {
+  const el = document.getElementById('synergyList');
+  if (!el) return;
+  const prod = getProduction(G);
+  const syns = [];
+  if (G.research['r_cross1']) syns.push({ label:'Roots → Sap (10%)', val:`+${fmtRate(prod.roots*0.1)}/s Sap` });
+  if (G.research['r_cross2']) syns.push({ label:'Sunlight → Sap (5%)', val:`+${fmtRate(prod.sunlight*0.05)}/s Sap` });
+  if (G.research['r_cross3']) syns.push({ label:'Essence → ALL (10%)', val:`+${fmtRate(prod.essence*0.1)}/s each` });
+  if (syns.length === 0) {
+    el.innerHTML = '<p style="color:var(--text3);font-size:0.8rem">No synergies active yet. Research cross-currency effects in the Research tab.</p>';
+    return;
+  }
+  el.innerHTML = syns.map(s => `
+    <div class="synergy-row">
+      <span class="syn-label">${s.label}</span>
+      <span class="syn-val">${s.val}</span>
+    </div>
+  `).join('');
+}
+
+function renderMilestones() {
+  const html = MILESTONES.map(ms => {
+    const done = !!G.milestones[ms.id];
+    let progPct = 0;
+    if (!done && ms.cur && ms.target) {
+      progPct = Math.min(100, (G['total'+ms.cur.charAt(0).toUpperCase()+ms.cur.slice(1)] / ms.target) * 100);
+    }
+    return `
+      <div class="milestone-item ${done ? 'done' : ''}">
+        <div class="ms-icon">${ms.icon}</div>
+        <div class="ms-text">
+          <div class="ms-name">${ms.name}</div>
+          <div class="ms-desc">${ms.desc}</div>
+          ${!done && ms.target ? `<div class="ms-prog"><div class="ms-prog-fill" style="width:${progPct}%"></div></div>` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+  const el = document.getElementById('milestoneList');
+  if (el) el.innerHTML = html;
+  const el2 = document.getElementById('milestoneListMobile');
+  if (el2) el2.innerHTML = html;
+}
+
+function checkMilestones() {
+  let changed = false;
+  for (const ms of MILESTONES) {
+    if (!G.milestones[ms.id] && ms.check(G)) {
+      G.milestones[ms.id] = true;
+      changed = true;
+      notify(`🏆 Milestone: ${ms.name}`, 'good');
+      addLog(`🏆 ${ms.name}: ${ms.desc}`);
+    }
+  }
+  if (changed) renderMilestones();
+}
+
+function renderTabs() {
+  const bar = document.getElementById('tabBar');
+  const tabs = [
+    { id:'grove',    label:'🌳 Grove',    always:true },
+    { id:'prestige', label:'✂️ Prestige',  always:true },
+    { id:'research', label:'🔬 Research',  show: G.prunings >= 1 },
+    { id:'synergy',  label:'🔗 Synergies', show: G.research['r_cross1'] || G.research['r_cross2'] || G.research['r_cross3'] },
+    { id:'settings', label:'⚙️ Settings',  always:true },
+  ];
+  bar.innerHTML = tabs.map(t => {
+    const visible = t.always || t.show;
+    if (!visible) return '';
+    return `<button class="tab ${activeTab===t.id?'active':''}" onclick="switchTab('${t.id}')">${t.label}</button>`;
+  }).join('');
+}
+
+function switchTab(id) {
+  playClick();
+  activeTab = id;
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  const el = document.getElementById('tab-' + id);
+  if (el) el.classList.add('active');
+  renderTabs();
+  if (id === 'prestige') renderPrestige();
+  if (id === 'research') renderResearch();
+  if (id === 'synergy')  renderSynergies();
+}
+
+function updateTree() { drawTree(); }
+
+function renderAll() {
+  renderCurrencyStrip();
+  renderStats();
+  renderGenerators();
+  renderUpgrades();
+  renderTabs();
+  renderMilestones();
+  if (activeTab === 'prestige') renderPrestige();
+  if (activeTab === 'research') renderResearch();
+  if (activeTab === 'synergy')  renderSynergies();
+  drawTree();
+}
+
+// ── AUDIO ─────────────────────────────────────────────────────
+        let audioCtx = null, audioBuffer = null;
+        const CLICK_B64 = 'SUQzBAAAAAABSFRYWFgAAAASAAADbWFqb3JfYnJhbmQAbXA0MgBUWFhYAAAAEQAAA21pbm9yX3ZlcnNpb24AMABUWFhYAAAAHAAAA2NvbXBhdGlibGVfYnJhbmRzAGlzb21tcDQyAFRYWFgAAAAYAAADY29tLmFuZHJvaWQudmVyc2lvbgAxNABUSVQyAAAAHAAAA05ldyBQcm9qZWN0IDEwMjYgW0MzRTY0QzNdAFRTU0UAAAAPAAADTGF2ZjU4LjM1LjEwMQAAAAAAAAAAAAAA//uUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAASW5mbwAAAA8AAAAIAAANgAA4ODg4ODg4ODg4ODhVVVVVVVVVVVVVVVVxcXFxcXFxcXFxcXFxjo6Ojo6Ojo6Ojo6OqqqqqqqqqqqqqqqqqsfHx8fHx8fHx8fHx+Pj4+Pj4+Pj4+Pj4+P///////////////8AAAAATGF2YzU4LjY1AAAAAAAAAAAAAAAAAAAAAAAAAAAADYCYSqVTAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//uUBAAACuAAaQAAAAAAAA0gAAAAAAABpAAAAAAAADSAAAAA//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////uUBAAABkIAaQAAAAAAAA0gAAAACTzbAge9q4Enm2BA97Vw///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////ZnFzZH9PWed4/krasaaaPS+M4rPvW67raK7c4kel9b0580TUtSLsyaH/7s7s7e7//Wpbs7/SY+fEKsWAyWii9gqAUV7RUWX+LCrM4ubI/p6zzvH8lbVjTTR6XxnFZ963XdbRXbnEj0vrenPmialqRdmTQ//dndnb3f/61Ldnf6THz4hViwGS0UXsFQCivaKiy/xYV//uUBAAP8wYmy4HvalBSRNlwPe1KCpCTMgy96UFSEmZBl70oACwlY+DoOhgLg22pLdjjOCvaoryArJo+n8lYl3hWbFxjcwdNVi+cRUbpuy3qWeTrUt2egguhoPmbuJpPx5dRMmp6zK6TSpQJminwwz+ZId6/hj///////////////////ACwlY+DoOhgLg22pLdjjOCvaoryArJo+n8lYl3hWbFxjcwdNVi+cRUbpuy3qWeTrUt2egguhoPmbuJpPx5dRMmp6zK6TSpQJminwwz+ZId6/hgfyc+VvtOO1XoaeRP3OR691GhvsV3Nj2pGljbie8kGHP6Rtbng63iFeBnN85v8S6za1tW+cxZbgU0AjQYcC7rXoFGLUZ7WjhEtT360sbo3F6n1u/7B/Jz5W+047Vehp5E/c5Hr3UaG+xXc2PakaWNuJ7yQYc/pG1ueDreIV4Gc3zm/xLrNrW1b5zFluBTQCNBhwLutegUYtRntaOES1PfrSxujcXqfW7/s//uUBAAP8vYkzIMvelBRhJmQZe9KCrxvMge96UFXjeZA970oB4TqyWKyyfzktekTlIalesTx+/jt9n0sb2jwtQnr++rwcX+LeeLqC/3n79cbxi/1TGt5tjGpbTDWoDNzEiMWYHyE6hzn1oUn0U7KCLdRrroxX/////////////////weE6slissn85LXpE5SGpXrE8fv47fZ9LG9o8LUJ6/vq8HF/i3ni6gv95+/XG8Yv9UxrebYxqW0w1qAzcxIjFmB8hOoc59aFJ9FOygi3Ua66MVLAHQ8eq5qfqBbTzZGYWNfkZXLMGaeTW5YM79/HlzAj+0GNW986xfyWpT2k2XE4EBELB1AwJAYGXtYokMMObeYGOXAo4cKgx2LzSsu1tjMXiknoeS5V5YA6Hj1XNT9QLaebIzCxr8jK5ZgzTya3LBnfv48uYEf2gxq3vnWL+S1Ke0my4nAgIhYOoGBIDAy9rFEhhhzbzAxy4FHDhUGOxeaVl2tsZi8Uk9DyXKv//uUBAAAA2MyzQMvauBQplmgZe1cCfDtSge9q4k+HalA97VxBeFiD4IltfGXUl2kuRoLU9o/pFevq1ziDExHntim6xJ8v971K5sdW5otbKZPMzOs672v9STWem1Bn+tR5OqbtvP3HGQGhB9y9SYsrsuq9O1v////////////////////////////////////4LwsQfBEtr4y6ku0lyNBantH9Ir19WucQYmI89sU3WJPl/vepXNjq3NFrZTJ5mZ1nXe1/qSaz02oM/1qPJ1Tdt5+44yA0IPuXqTFldl1Xp2tOGmvvw7RM7b14uCcVK0soBHqB+rGt8wqvc0aDPFcnFbW1A/gSvnsY8ShfQTOLOGp8+aJoJqWkxo7UF1vXuya06C1XuyDoa33/9D0EDfpMPOGmvvw7RM7b14uCcVK0soBHqB+rGt8wqvc0aDPFcnFbW1A/gSvnsY8ShfQTOLOGp8+aJoJqWkxo7UF1vXuya06C1XuyDoa33/9D0EDfpMP//uUBAAAAxEh2QGvelBSpDsgNe9KCnUFTgw9q4lOoKnBh7VxQX0mSMTFqXz+XLcb5uHukTcN9SK+IzKE8jyQ0/jdL8dKubWqA/ZHN07ivoMHF4k809bQpYEOm9Rpq2g4NCYXBY0aEwqCwLGjaBX/q3qaEBZYsLf///////////////////+gvpMkYmLUvn8uW43zcPdIm4b6kV8RmUJ5Hkhp/G6X46Vc2tUB+yObp3FfQYOLxJ5p62hSwIdN6jTVtBwaEwuCxo0JhUFgWNG0Cv/VvU0ICyxYWGRy6lx1apaX7ESmNWalKaJfT9JonjYPJxohouJ9x0JO4yTeV50xfCfK1gfUjImSZokumtbInHPu6KNlO3qSR16lJtd7rdq61V//37fvSUmapGkiwyOXUuOrVLS/YiUxqzUpTRL6fpNE8bB5ONENFxPuOhJ3GSbyvOmL4T5WsD6kZEyTNEl01rZE4593RRsp29SSOvUpNrvdbtXWqv/+/b96SkzVI0kW//uUBAAHcxlAUYMPauJRKAowYe1cSnx3QAw96UlPjugBh70pATmhYZ3N3uZSqAoqlni6KAxx8i5FiELJ45k4eCvHHIf6fhF9ZEPgwcMjnLCc9Sn3SqmZm6K0kaaSNFz//6vq1ezarpX3ob1spDdatnp5msETf///////////////////////gJzQsM7m73MpVAUVSzxdFAY4+RcixCFk8cycPBXjjkP9Pwi+siHwYOGRzlhOepT7pVTMzdFaSNNJGi5//9X1avZtV0r70N62UhutWz08zWCJgXDs9buY43KstfDcLgmVA1ngVzwHOOErhbyGK8mQx9k5KsTd9HUx1J9iZNsEmq71/R5ubeMxqzeEBt/UW18L/sL3z3cxHaq5/vhZ/Y1x3R00PvwbguHZ63cxxuVZa+G4XBMqBrPArngOccJXC3kMV5Mhj7JyVYm76OpjqT7EybYJNV3r+jzc28ZjVm8IDb+otr4X/YXvnu5iO1Vz/fCz+xrjujpoffg3//uUBAAAA0sdzwHvelJUI7ngPe9KSeiHUge96UE9EOpA970oOE0LTTTuEaMxmSbsRdk5VwtSlYzROk8iXCZj9E+PxmbUGhMzGktqtSvoaotVqne6c5qQNyxJPB1N8knMuW1/2far3qrI4VuX/7CVAz9q3aK7k7+nf///////////////////////////5wmhaaadwjRmMyTdiLsnKuFqUrGaJ0nkS4TMfonx+Mzag0JmY0ltVqV9DVFqtU73TnNSBuWJJ4Opvkk5ly2v+z7Ve9VZHCty//YSoGftW7RXcnf05T1xSA8iSv9RdMCcUDxFnWcC+n0Pfx5WpDDrV8N/Hu8eUfx7w48ffpDhx7+jyJEvf0gPGSJl48ePCh96TgICD6f/wQU8Tww8Pl8v/5xU+J1PXFIDyJK/1F0wJxQPEWdZwL6fQ9/HlakMOtXw38e7x5R/HvDjx9+kOHHv6PIkS9/SA8ZImXjx48KH3pOAgIPp//BBTxPDDw+Xy//nFT4n';
+        function b64ToArr(b64) {
+          try {
+            const bin = atob(b64); const buf = new ArrayBuffer(bin.length);
+            const v = new Uint8Array(buf);
+            for (let i=0;i<bin.length;i++) v[i]=bin.charCodeAt(i);
+            return buf;
+          } catch(e) { return null; }
+        }
+        async function initAudio() {
+          if (audioCtx) return;
+          try {
+            audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+            const arr = b64ToArr(CLICK_B64);
+            if (arr) audioBuffer = await audioCtx.decodeAudioData(arr).catch(()=>null);
+          } catch(e) {}
+        }
+        function playClick() {
+          if (!audioCtx || !audioBuffer) return;
+          try {
+            const src = audioCtx.createBufferSource();
+            src.buffer = audioBuffer; src.connect(audioCtx.destination); src.start(0);
+          } catch(e) {}
+        }
+        document.addEventListener('pointerdown', function boot() {
+          initAudio(); document.removeEventListener('pointerdown', boot);
+        }, {once:true});
+
+// ── NOTIFY / LOG ──────────────────────────────────────────────
+const logLines = [];
+function addLog(msg) {
+  logLines.unshift(msg);
+  if (logLines.length > 30) logLines.pop();
+  const html = logLines.slice(0,12).map(l=>`<div class="news-item">${l}</div>`).join('');
+  const el = document.getElementById('newsLog');
+  if (el) el.innerHTML = html;
+  const el2 = document.getElementById('newsLogMobile');
+  if (el2) el2.innerHTML = html;
+}
+
+// ── MOBILE NAV ────────────────────────────────────────────────
+let activeMobilePanel = null;
+function mobileNavTo(panel) {
+  // Toggle panel: if same panel is active, close it (go back to game)
+  if (activeMobilePanel === panel && panel !== 'game') {
+    document.querySelectorAll('.mobile-panel').forEach(p => p.classList.remove('open'));
+    activeMobilePanel = null;
+    // Activate game nav button
+    document.querySelectorAll('.mobile-nav button').forEach(b => b.classList.remove('active'));
+    const gb = document.getElementById('mnav-game');
+    if (gb) gb.classList.add('active');
+    return;
+  }
+  activeMobilePanel = panel;
+  document.querySelectorAll('.mobile-panel').forEach(p => p.classList.remove('open'));
+  document.querySelectorAll('.mobile-nav button').forEach(b => b.classList.remove('active'));
+  const btn = document.getElementById('mnav-' + panel);
+  if (btn) btn.classList.add('active');
+  if (panel !== 'game') {
+    const mp = document.getElementById('mpanel-' + panel);
+    if (mp) mp.classList.add('open');
+  }
+}
+function notify(msg, type='') {
+  const c = document.getElementById('notifyContainer');
+  if (!c) return;
+  const d = document.createElement('div');
+  d.className = 'notify ' + type;
+  d.innerText = msg;
+  c.appendChild(d);
+  setTimeout(() => d.remove(), 3100);
+}
+
+// ── MODALS ────────────────────────────────────────────────────
+function openModal(id) { const el=document.getElementById(id); if(el) el.classList.add('open'); }
+function closeModal(id){ const el=document.getElementById(id); if(el) el.classList.remove('open'); }
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.modal-bg').forEach(el => {
+    el.addEventListener('pointerdown', function(e){ if(e.target===this) closeModal(this.id); });
+  });
+});
+function openExport() {
+  document.getElementById('exportTA').value = btoa(JSON.stringify(G));
+  openModal('modalExport');
+}
+function copyExport() {
+  const ta = document.getElementById('exportTA');
+  ta.select();
+  navigator.clipboard.writeText(ta.value).catch(()=>{ try{document.execCommand('copy');}catch(e){} });
+  notify('Copied to clipboard!','good');
+}
+function openImport() { document.getElementById('importTA').value=''; openModal('modalImport'); }
+function doImport() {
+  try {
+    const raw = document.getElementById('importTA').value.trim();
+    const parsed = JSON.parse(atob(raw));
+    if (parsed && typeof parsed.sap !== 'undefined') {
+      G = Object.assign(DEFAULT_STATE(), parsed);
+      saveGame(); renderAll(); closeModal('modalImport');
+      notify('Save imported!','good');
+    } else throw new Error();
+  } catch(e) { notify('Invalid save code!'); }
+}
+function hardReset() {
+  localStorage.removeItem('grove_save');
+  G = DEFAULT_STATE(); closeModal('modalReset');
+  renderAll(); addLog('🔄 Game reset.');
+  notify('Game reset.','');
+}
+
+// ── SAVE / LOAD ───────────────────────────────────────────────
+function saveGame(manual=false) {
+  G.lastSave = Date.now();
+  localStorage.setItem('grove_save', JSON.stringify(G));
+  if (manual) { openModal('modalSave'); }
+}
+function loadGame() {
+  try {
+    const raw = localStorage.getItem('grove_save');
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.sap !== 'undefined') {
+      G = Object.assign(DEFAULT_STATE(), parsed);
+      // Offline progress (cap at 1 hour)
+      const offlineSec = Math.min(3600, (Date.now() - (G.lastSave||Date.now())) / 1000);
+      if (offlineSec > 5) {
+        const prod = getProduction(G);
+        for (const [cur, rate] of Object.entries(prod)) {
+          if (rate <= 0) continue;
+          const gained = rate * offlineSec;
+          G[cur] = (G[cur]||0) + gained;
+          const tk = 'total'+cur.charAt(0).toUpperCase()+cur.slice(1);
+          G[tk] = (G[tk]||0) + gained;
+        }
+        addLog(`⏰ Offline: +${fmtTime(offlineSec)} of production applied`);
+      }
+    }
+  } catch(e) { G = DEFAULT_STATE(); }
+}
+
+// ── INIT ──────────────────────────────────────────────────────
+loadGame();
+checkUnlocks(G);
+updateTreeStage();
+drawTree();
+renderAll();
+addLog('🌱 Welcome to Grove! Tap the tree to begin.');
+
+// Game loop: 10 ticks/sec
+setInterval(gameTick, 100);
+
+// UI refresh loop: 4/sec (upgrades, research affordability, prestige)
+setInterval(() => {
+  renderUpgrades();
+  renderTabs();
+  if (activeTab==='prestige') renderPrestige();
+  if (activeTab==='research') renderResearch();
+  if (activeTab==='synergy')  renderSynergies();
+  renderStats();
+}, 250);
+
+// ── AUTOSAVE SYSTEM ───────────────────────────────────────────
+let autosaveEnabled  = true;
+let autosaveInterval = 30;   // seconds
+let autosaveTimer    = 0;    // countdown seconds remaining
+let autosaveIntervalId = null;
+
+function toggleAutosave() {
+  autosaveEnabled = !autosaveEnabled;
+  const btn = document.getElementById('autosaveToggle');
+  if (btn) {
+    btn.textContent = autosaveEnabled ? 'ON' : 'OFF';
+    btn.classList.toggle('off', !autosaveEnabled);
+  }
+  updateAutosaveStatus();
+  if (autosaveEnabled) { autosaveTimer = autosaveInterval; }
+}
+
+function setAutosaveInterval(sec) {
+  autosaveInterval = sec;
+  autosaveTimer = sec;
+  document.querySelectorAll('.interval-btn').forEach(b => {
+    b.classList.toggle('active', parseInt(b.dataset.sec) === sec);
+  });
+  updateAutosaveStatus();
+}
+
+function updateAutosaveStatus() {
+  const el = document.getElementById('autosaveStatus');
+  if (!el) return;
+  if (!autosaveEnabled) {
+    el.textContent = 'Auto save is OFF';
+    el.style.color = 'var(--red)';
+  } else {
+    el.style.color = '';
+    const cd = document.getElementById('autosaveCountdown');
+    if (cd) cd.textContent = Math.ceil(autosaveTimer);
+    el.innerHTML = `Next save in <span id="autosaveCountdown">${Math.ceil(autosaveTimer)}</span>s`;
+  }
+}
+
+// Autosave tick — runs every second
+setInterval(() => {
+  if (!autosaveEnabled) return;
+  autosaveTimer -= 1;
+  if (autosaveTimer <= 0) {
+    saveGame(false);
+    autosaveTimer = autosaveInterval;
+    notify('💾 Auto saved', '');
+  }
+  updateAutosaveStatus();
+}, 1000);
+
+    </script>
+</body>
+</html>
